@@ -8,4 +8,4 @@ A podcast player for Android and Android Auto. Add a show by RSS, download episo
 
 ## Website
 
-The homepage and privacy policy are in `docs/`. See [publishing notes](RELEASING.md) before putting them online.
+The homepage and privacy policy are in `docs/`.
