@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Ramble is a podcast player for Android. Follow multiple shows, listen offline, and pick up where you left off on your phone, foldable, or Android Auto.">
+  <title>Ramble — Podcast player for Android</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" href="ramble.svg" type="image/svg+xml">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="site-header">
+  <nav class="wrap site-nav" aria-label="Main navigation">
+    <a class="brand" href="index.html"><img src="ramble.svg" width="36" height="36" alt="">Ramble</a>
+    <ul class="nav-links">
+      <li><a href="#features">Features</a></li>
+      <li><a href="#screens">Screens</a></li>
+      <li><a href="privacy.html">Privacy</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main id="main">
+  <section class="wrap hero" aria-labelledby="headline">
+    <div class="hero-copy">
+      <p class="eyebrow"><span class="dot"></span> Podcast player for Android</p>
+      <h1 id="headline">A home for<br class="big-only"> your podcasts.</h1>
+      <p class="lead">Follow the shows you like, download episodes for later, and pick up where you left off. Ramble keeps playback simple on phones, foldables, and Android Auto.</p>
+      <a class="button" href="#features">See what Ramble does <span aria-hidden="true">↓</span></a>
+    </div>
+
+    <figure class="artwork" aria-labelledby="preview-caption">
+      <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+      <svg class="soundwave" viewBox="0 0 550 150" fill="none" aria-hidden="true">
+        <path d="M0 75H35l16 20 25-63 23 98 22-62 26 15 22-39 16 31h31l18 13 27-48 18 90 22-111 24 65 21-33 21 24h36l17-17 20 44 31-71 21 47h38" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="mock-player" aria-hidden="true">
+        <div class="mock-top"><span class="mock-dot"></span><span>NOW PLAYING</span><span>1.2×</span></div>
+        <div class="mock-cover">
+          <svg viewBox="0 0 142 122" fill="none">
+            <circle cx="71" cy="61" r="44" stroke="currentColor" opacity=".34"/>
+            <circle cx="71" cy="61" r="35" stroke="currentColor" opacity=".48"/>
+            <circle cx="71" cy="61" r="26" stroke="currentColor" opacity=".63"/>
+            <path d="M4 88c24 0 28-54 50-54s25 54 46 54 23-28 38-28" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          </svg>
+        </div>
+        <div class="mock-title">The long way home</div>
+        <div class="mock-chapter">Chapter 3 · The coastal road</div>
+        <div class="mock-progress"></div>
+        <div class="mock-time"><span>24:06</span><span>−18:42</span></div>
+        <div class="mock-controls"><span>−15</span><span class="play">▶</span><span>+30</span></div>
+      </div>
+      <figcaption id="preview-caption">Player illustration</figcaption>
+    </figure>
+  </section>
+
+  <section class="section wrap" id="features" aria-labelledby="features-title">
+    <div class="section-heading">
+      <p class="eyebrow">01 / The library</p>
+      <h2 id="features-title">Find what you want to hear.</h2>
+      <p>See new episodes from all your active shows, or switch to one podcast when you want to catch up.</p>
+    </div>
+    <div class="feature-list">
+      <article><span aria-hidden="true">01</span><h3>Bring your feeds</h3><p>Add shows by RSS, including private feeds, or move your subscriptions over with OPML.</p></article>
+      <article><span aria-hidden="true">02</span><h3>Listen offline</h3><p>Download an episode now or let Ramble fetch new episodes as they come out. You can limit downloads to Wi-Fi.</p></article>
+      <article><span aria-hidden="true">03</span><h3>Pick up where you left off</h3><p>See your place in each episode, jump to a chapter, and set playback speed separately for each show.</p></article>
+      <article><span aria-hidden="true">04</span><h3>Move between phones</h3><p>Back up your subscriptions and settings, or connect Google Drive to sync listening progress and played status.</p></article>
+    </div>
+  </section>
+
+  <section class="device-section" id="screens" aria-labelledby="screens-title">
+    <div class="wrap section">
+      <div class="section-heading">
+        <p class="eyebrow">02 / Where you listen</p>
+        <h2 id="screens-title">Room for the controls you need.</h2>
+        <p>The player adapts to the space available. In the car, Ramble uses Android Auto’s media interface.</p>
+      </div>
+      <div class="device-list">
+        <article>
+          <div class="device-art fold" aria-hidden="true"><div class="device-frame"><i></i><i></i></div></div>
+          <h3>Fold-style inner screens</h3>
+          <p>Keep playback controls on one side and the description or chapter list on the other. You can swap sides in Settings.</p>
+        </article>
+        <article>
+          <div class="device-art flip" aria-hidden="true"><div class="device-frame"><i></i><i></i></div></div>
+          <h3>Flip-style cover screens</h3>
+          <p>On short screens like the Galaxy Z Flip cover, the compact player makes room for playback controls and opens episode details separately.</p>
+        </article>
+        <article>
+          <div class="device-art car" aria-hidden="true"><div class="device-frame"><i></i><i></i></div></div>
+          <h3>Android Auto</h3>
+          <p>Choose a podcast or browse episodes on the car display. Play downloaded episodes or stream, and resume where you stopped.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-content">
+    <div><a class="brand" href="index.html"><img src="ramble.svg" width="32" height="32" alt="">Ramble</a><p>A podcast player for Android.</p></div>
+    <ul class="nav-links"><li><a href="privacy.html">Privacy policy</a></li><li><a href="mailto:moirkob@gmail.com">Support</a></li></ul>
+  </div>
+</footer>
+</body>
+</html>
