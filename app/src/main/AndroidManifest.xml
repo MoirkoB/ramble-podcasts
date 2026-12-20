@@ -1,0 +1,28 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
+    <queries><package android:name="com.google.android.projection.gearhead"/><package android:name="com.google.android.googlequicksearchbox"/></queries>
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/private_data" android:label="@string/app_name" android:icon="@mipmap/ic_rumble"
+        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false" android:appCategory="audio">
+        <activity android:name=".MainActivity" android:exported="true">
+            <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+        </activity>
+        <service tools:ignore="ExportedService" android:name=".Playback" android:exported="true" android:foregroundServiceType="mediaPlayback">
+            <intent-filter><action android:name="android.media.browse.MediaBrowserService"/></intent-filter>
+            <intent-filter><action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH"/></intent-filter>
+        </service>
+        <service android:name=".ScanJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name=".DownloadPlacementJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name=".BackupJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name=".ListeningSyncJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name=".DownloadRedirectJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <provider tools:ignore="ExportedContentProvider" android:name=".ArtworkProvider" android:authorities="${applicationId}.artwork" android:exported="true"/>
+        <receiver android:name=".DownloadFinished" android:exported="true" android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">
+            <intent-filter><action android:name="android.intent.action.DOWNLOAD_COMPLETE"/></intent-filter>
+        </receiver>
+        <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc"/>
+    </application>
+</manifest>
