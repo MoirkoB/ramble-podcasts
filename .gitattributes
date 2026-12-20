@@ -1,0 +1,9 @@
+# Report app code, not the website, tests, or build tooling.
+/docs/** linguist-documentation
+/tests/** -linguist-detectable
+/app/src/test/** -linguist-detectable
+/app/src/androidTest/** -linguist-detectable
+*.gradle.kts -linguist-detectable
+/gradlew linguist-vendored
+/gradlew.bat linguist-vendored
+/gradle/wrapper/** linguist-vendored
