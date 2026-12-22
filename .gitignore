@@ -1,0 +1,35 @@
+# Android Studio and local SDK
+.gradle/
+.idea/
+*.iml
+local.properties
+.kotlin/
+**/build/
+captures/
+.DS_Store
+
+# Build outputs, signing keys and local credentials
+*.apk
+*.aab
+*.apks
+*.idsig
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*passphrase*
+*signing-password*
+*Signing-Password*
+keystore.properties
+key.properties
+google-services.json
+client_secret*.json
+.env
+.env.*
+private-signing/
+
+# Local data exports
+*.opml
+ramble-backup*.json

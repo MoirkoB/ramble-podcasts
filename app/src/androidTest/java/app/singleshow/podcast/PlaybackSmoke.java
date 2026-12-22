@@ -227,13 +227,13 @@ public final class PlaybackSmoke extends Instrumentation {
                     "Redundant In progress folder is gone");
             String unplayedId = tabs.get(3).getMediaId();
             store.setListened(second.id,false);
-            check(children(browser,unplayedId).stream().anyMatch(it->second.id.equals(it.getMediaId())),
+            check(children(browser,unplayedId).stream().anyMatch(it->second.id.equals(PlaybackOrder.episodeId(it.getMediaId()))),
                     "Unplayed includes unstarted episodes");
             store.saveProgress(second.id,1800,24_000,false);
-            check(children(browser,unplayedId).stream().anyMatch(it->second.id.equals(it.getMediaId())),
+            check(children(browser,unplayedId).stream().anyMatch(it->second.id.equals(PlaybackOrder.episodeId(it.getMediaId()))),
                     "Unplayed includes partially played episodes");
             store.setListened(second.id,true);
-            check(children(browser,unplayedId).stream().noneMatch(it->second.id.equals(it.getMediaId())),
+            check(children(browser,unplayedId).stream().noneMatch(it->second.id.equals(PlaybackOrder.episodeId(it.getMediaId()))),
                     "Unplayed excludes finished episodes");
             store.setListened(second.id,false);
             ArrayList<Bundle> carActions = compat.getExtras().getParcelableArrayList(
@@ -287,11 +287,21 @@ public final class PlaybackSmoke extends Instrumentation {
             check(media.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_URI) == null, "No media URI on session");
             setSpeed(controls, 1.5f);
             await(() -> Math.abs(media.getPlaybackState().getPlaybackSpeed() - 1.5f) < 0.02f, 3000, "Active 1.5× playback");
+            PlaybackState.CustomAction speedAction = carSpeedAction(media);
+            check(speedAction != null && "Speed 1.5×".contentEquals(speedAction.getName())
+                    && speedAction.getIcon() == R.drawable.ic_car_speed_150, "Car shows its current speed");
+            controls.sendCustomAction(speedAction.getAction(), null);
+            await(() -> Math.abs(media.getPlaybackState().getPlaybackSpeed() - 1.75f) < 0.02f
+                    && "Speed 1.75×".contentEquals(carSpeedAction(media).getName()),
+                    3000, "Car action updates playback and the displayed rate");
             await(() -> position(media) >= 1_500L, 4000, "Playback progressed while streaming");
             controls.pause();
             await(() -> hasState(media, PlaybackState.STATE_PAUSED) && store.position(first.id) > 0,
                     5_000, "Pause position persisted");
             long paused = store.position(first.id);
+            controls.sendCustomAction(carSpeedAction(media).getAction(), null);
+            await(() -> reportsSpeed(media, first.id, 2f) && hasState(media, PlaybackState.STATE_PAUSED),
+                    3000, "Cycling speed while paused updates the setting without starting playback");
             setSpeed(controls, 1.25f);
             await(() -> Math.abs(store.episodeSpeed(first.id) - 1.25f) < 0.02f, 3000, "Paused speed persisted");
             check(hasState(media, PlaybackState.STATE_PAUSED) && !store.listened(first.id),
@@ -521,8 +531,15 @@ public final class PlaybackSmoke extends Instrumentation {
             store.setListened(hidden.id,false);
             List<MediaBrowser.MediaItem> tabs=children(browser,browser.getRoot());
             List<MediaBrowser.MediaItem> carList=children(browser,tabs.get(3).getMediaId());
-            MediaBrowser.MediaItem carStart=carList.get(1);
-            check(first.id.equals(PlaybackOrder.episodeId(carStart.getMediaId())),"Car’s Unplayed list has scoped IDs");
+            MediaBrowser.MediaItem sort = carList.get(0);
+            check(sort.isBrowsable() && "Show newest first".contentEquals(sort.getDescription().getTitle()),
+                    "Car Unplayed gives access to newest-first view");
+            List<MediaBrowser.MediaItem> newest = children(browser, sort.getMediaId());
+            check(hidden.id.equals(PlaybackOrder.episodeId(newest.get(0).getMediaId())),
+                    "Newest-first view reverses the unplayed list");
+            MediaBrowser.MediaItem carStart = carList.get(1);
+            check(first.id.equals(PlaybackOrder.episodeId(carStart.getMediaId())),
+                    "Unplayed defaults to its oldest episode and preserves the queue ID");
             controls.playFromMediaId(carStart.getMediaId(),null);
             await(()->hasState(media,PlaybackState.STATE_PLAYING)&&idIs(media,first.id),12000,"Episode starts from the car list");
             controls.seekTo(23_300L);
@@ -592,6 +609,14 @@ public final class PlaybackSmoke extends Instrumentation {
         CountDownLatch refreshed = new CountDownLatch(1);
         store.refresh(refreshed::countDown);
         check(refreshed.await(20, TimeUnit.SECONDS) && store.error.isEmpty(), "Synthetic feed refresh completed");
+    }
+
+    private static PlaybackState.CustomAction carSpeedAction(MediaController media) {
+        PlaybackState state = media.getPlaybackState();
+        if (state == null) return null;
+        return state.getCustomActions().stream()
+                .filter(action -> action.getAction().equals("app.singleshow.podcast.CYCLE_SPEED"))
+                .findFirst().orElse(null);
     }
 
     private static void setSpeed(MediaController.TransportControls controls, float speed) {

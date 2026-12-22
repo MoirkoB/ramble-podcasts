@@ -30,6 +30,10 @@ adb shell am instrument -w -e feed http://10.0.2.2:19879/feed.xml app.ramblepodc
 
 The loopback fixture is debug-only. Don’t use an actual private RSS URL in tests or logs.
 
+For Android Auto, check Unplayed in both directions. With autoplay enabled, finish two adjacent episodes of the same show, then check that it stops at a different show. In Now Playing, test both seek buttons and change speed while playing and paused. The host can put the speed button in the extra controls.
+
+The car speed drawables are checked in. To regenerate them, run `python3 tests/generate_car_speed_icons.py`.
+
 ## Chapter imports
 
 In an episode, open **Chapters** to import Podcast Namespace JSON or timestamps from a YouTube comment. Preview the result before saving it. To reuse a public commenter’s timestamp lists, enter their handle in **Preferred YouTube author**. The app remembers that choice for the podcast on the current device. Leave it blank for the normal comment picker. No show or author is built in.

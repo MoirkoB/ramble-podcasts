@@ -11,8 +11,8 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "app.singleshow.podcast.PlaybackSmoke"
-        versionCode = 36
-        versionName = "1.5.4"
+        versionCode = 37
+        versionName = "1.5.5"
     }
     buildTypes {
         release {

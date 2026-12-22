@@ -55,6 +55,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     private static final String UNPLAYED = "browse:unplayed";
     private static final String PLAYED = "browse:played";
     private static final String UNPLAYED_PAGE = "browse:unplayed:";
+    private static final String UNPLAYED_NEWEST = UNPLAYED_PAGE + "newest";
     private static final String PLAYED_PAGE = "browse:played:";
     private static final int PAGE_SIZE = CarPodcastRoute.PAGE_SIZE;
     private static final String CHANNEL = "podcast-playback";
@@ -72,7 +73,6 @@ public final class Playback extends MediaBrowserServiceCompat {
     private static final String SPEED_KEY = "speed";
     static final String ADVANCED_FROM_KEY = "app.singleshow.podcast.ADVANCED_FROM";
     static final String ADVANCED_TO_KEY = "app.singleshow.podcast.ADVANCED_TO";
-    private static final float[] CAR_SPEEDS = {0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f};
     private static final String START_TOKEN = "privateStartToken";
     private static final String DOWNLOAD_STATUS = "android.media.extra.DOWNLOAD_STATUS";
 
@@ -97,6 +97,7 @@ public final class Playback extends MediaBrowserServiceCompat {
             Collections.synchronizedMap(new java.util.LinkedHashMap<String,List<String>>(16, .75f, true) {
                 @Override protected boolean removeEldestEntry(Map.Entry<String,List<String>> eldest) { return size() > 150; }
             });
+    private List<String> pinnedCarOrder;
     private String continuationScope;
     private String advancedFrom, advancedTo;
     private boolean streamingSource;
@@ -265,6 +266,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         boolean downloads = DOWNLOADS.equals(parentId) || parentId.startsWith(DOWNLOAD_PAGE);
         boolean unplayed = UNPLAYED.equals(parentId) || parentId.startsWith(UNPLAYED_PAGE);
+        boolean newestFirst = UNPLAYED_NEWEST.equals(parentId);
         boolean played = PLAYED.equals(parentId) || parentId.startsWith(PLAYED_PAGE);
         if (show == null && !downloads && !unplayed && !played && !EPISODES.equals(parentId) && !parentId.startsWith(EPISODE_PAGE)) {
             result.sendResult(Collections.emptyList());
@@ -272,9 +274,14 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         String prefix = downloads ? DOWNLOAD_PAGE : unplayed ? UNPLAYED_PAGE : played ? PLAYED_PAGE : EPISODE_PAGE;
         int offset = show == null ? 0 : show.offset;
-        if (show == null && parentId.startsWith(prefix)) {
+        if (show == null && parentId.startsWith(prefix) && !UNPLAYED_NEWEST.equals(parentId)) {
             try {
-                offset = Integer.parseInt(parentId.substring(prefix.length()));
+                String suffix = parentId.substring(prefix.length());
+                if (unplayed && (suffix.startsWith("newest:") || suffix.startsWith("oldest:"))) {
+                    newestFirst = suffix.startsWith("newest:");
+                    suffix = suffix.substring(suffix.indexOf(':') + 1);
+                }
+                offset = Integer.parseInt(suffix);
                 if (offset < PAGE_SIZE || offset % PAGE_SIZE != 0 || offset > 100_000) {
                     result.sendResult(Collections.emptyList());
                     return;
@@ -286,17 +293,21 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         if (loadedPages.size() < 150) loadedPages.add(parentId);
         int start = offset;
+        final boolean newest = newestFirst;
+        final String sort = newest ? "newest" : "oldest";
+        final boolean trackOrder = unplayed || store.autoPlayNext();
         String scope = show != null ? "show:" + show.key
-                : downloads ? "downloads" : unplayed ? "unplayed" : played ? "played" : "all";
-        boolean pinScope = store.autoPlayNext();
+                : downloads ? "downloads" : unplayed ? "unplayed-" + sort : played ? "played" : "all";
         result.detach();
         browserWorker.execute(() -> {
             List<MediaBrowserCompat.MediaItem> items = new ArrayList<>();
             Map<String, Integer> downloadsSnapshot = store.downloadStates();
-            List<String> order = pinScope ? new ArrayList<>() : null;
-            int i = 0;
+            List<String> order = trackOrder ? new ArrayList<>() : null;
+            int i = 0, visible = 0;
             boolean hasMore = false;
-            for (Feed.Episode episode : list()) {
+            if (UNPLAYED.equals(parentId)) items.add(folder(UNPLAYED_NEWEST, "Show newest first"));
+            List<Feed.Episode> candidates = unplayed ? PlaybackOrder.dateOrder(list(), newest) : list();
+            for (Feed.Episode episode : candidates) {
                 if (Thread.currentThread().isInterrupted()) return;
                 if (show != null && !show.key.equals(store.episodeSubscriptionKey(episode.id))) continue;
                 int download = downloadsSnapshot.getOrDefault(episode.id, Store.NONE);
@@ -304,7 +315,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                 if ((unplayed && store.listened(episode.id)) || (played && !store.listened(episode.id))) continue;
                 if (order != null) order.add(episode.id);
                 if (i++ < start) continue;
-                if (items.size() >= PAGE_SIZE) {
+                if (visible++ >= PAGE_SIZE) {
                     hasMore = true;
                     if (order == null) break;
                     continue;
@@ -312,10 +323,11 @@ public final class Playback extends MediaBrowserServiceCompat {
                 String id = order == null ? episode.id : PlaybackOrder.carMediaId(scope, episode.id);
                 items.add(browseItem(episode, download, actionLimit, id));
             }
-            if (order != null) carPlaybackOrders.put(scope, order);
+            if (order != null) carPlaybackOrders.put(scope, Collections.unmodifiableList(order));
             if (hasMore) {
-                String next = show == null ? prefix + (start + PAGE_SIZE) : CarPodcastRoute.show(show.key, start + PAGE_SIZE);
-                items.add(folder(next, "Older episodes"));
+                String next = show == null ? prefix + (unplayed ? sort + ":" : "") + (start + PAGE_SIZE)
+                        : CarPodcastRoute.show(show.key, start + PAGE_SIZE);
+                items.add(folder(next, unplayed ? "More episodes" : "Older episodes"));
             }
             handler.post(() -> {
                 if (!destroyed) result.sendResult(items);
@@ -585,19 +597,23 @@ public final class Playback extends MediaBrowserServiceCompat {
         if (speed == preferredSpeed) return;
         preferredSpeed = speed;
         // Nonzero PlaybackParams speed starts a paused player; apply only if already playing.
-        if (player != null && ready && wanted && state == PlaybackState.STATE_PLAYING) {
-            try {
-                if (player.isPlaying()) applySpeed();
-            } catch (IllegalStateException ignored) { /* Apply on the next successful play. */ }
-        }
+        // A running player can be temporarily buffering; its published state
+        // does not tell us whether applying a speed would start paused audio.
+        if (player != null && ready && wanted && playerRunning && hasFocus) applySpeed();
         publish(state, stateError);
     }
 
-    private void cycleSpeed() {
-        for (float speed : CAR_SPEEDS) {
-            if (speed > preferredSpeed + 0.001f) { setSpeed(speed); return; }
+    private int carSpeedIcon(float speed) {
+        android.content.res.TypedArray icons = getResources().obtainTypedArray(R.array.car_speed_icons);
+        try {
+            return icons.getResourceId(CarPlaybackSpeed.iconIndex(speed), R.drawable.ic_player_speed);
+        } finally {
+            icons.recycle();
         }
-        setSpeed(CAR_SPEEDS[0]);
+    }
+
+    private void cycleSpeed() {
+        setSpeed(CarPlaybackSpeed.next(preferredSpeed));
     }
 
     private void applySpeed() {
@@ -718,7 +734,10 @@ public final class Playback extends MediaBrowserServiceCompat {
         Feed.Episode episode = store.find(id);
         if (episode != null) {
             String carScope = PlaybackOrder.scopeOf(mediaId);
-            if (carScope != null) continuationScope = carScope;
+            if (carScope != null) {
+                continuationScope = carScope;
+                pinnedCarOrder = carPlaybackOrders.get(carScope);
+            }
             else if (session.getCurrentControllerInfo().getUid() == android.os.Process.myUid())
                 continuationScope = PlaybackOrder.PHONE;
             else if (current == null || !current.id.equals(id)) continuationScope = null;
@@ -1005,11 +1024,17 @@ public final class Playback extends MediaBrowserServiceCompat {
         String scope = continuationScope;
         boolean phone = PlaybackOrder.PHONE.equals(scope);
         Store.PhonePlaybackOrder phoneOrder = store.phonePlaybackOrder();
-        List<String> order = phone ? phoneOrder.ids : carPlaybackOrders.get(scope);
+        List<String> order = phone ? phoneOrder.ids : pinnedCarOrder;
         if (order == null) return null;
         boolean downloadedOnly = phone ? phoneOrder.downloadedOnly : "downloads".equals(scope);
         int status = phone ? phoneOrder.statusFilter :
-                "unplayed".equals(scope) ? 1 : "played".equals(scope) ? 2 : 0;
+                scope.startsWith("unplayed") ? 1 : "played".equals(scope) ? 2 : 0;
+        if (!phone) {
+            String next = PlaybackOrder.immediateNext(order, current.id, store::episodeSubscriptionKey,
+                    id -> store.find(id) != null && (status != 1 || !store.listened(id))
+                            && (status != 2 || store.listened(id)) && (!downloadedOnly || store.downloaded(id)));
+            return store.find(next);
+        }
         int direction = PlaybackOrder.chronologicalDirection(order, id -> {
             Feed.Episode episode = store.find(id);
             return episode == null ? Long.MIN_VALUE : Store.timestamp(episode.date);
@@ -1187,7 +1212,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         long position = current == null ? PlaybackState.PLAYBACK_POSITION_UNKNOWN : position();
         boolean playing = newState == PlaybackState.STATE_PLAYING;
         long actions = PLAYER_COMMANDS;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) actions |= PlaybackState.ACTION_SET_PLAYBACK_SPEED;
+        // Use the stateful custom speed action rather than invoking a host-specific control.
         List<Feed.Episode> episodes = list();
         int index = currentIndex(episodes);
         if (index >= 0 && index < episodes.size() - 1) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
@@ -1201,9 +1226,10 @@ public final class Playback extends MediaBrowserServiceCompat {
         PlaybackState.Builder builder = new PlaybackState.Builder().setActions(actions).setExtras(extras)
                 .setState(newState, position, playing ? actualSpeed : 0f, SystemClock.elapsedRealtime());
         if (current != null) {
-            builder.addCustomAction(BACK, "Back 15 seconds", android.R.drawable.ic_media_rew);
-            builder.addCustomAction(FORWARD, "Forward 30 seconds", android.R.drawable.ic_media_ff);
-            builder.addCustomAction(CYCLE_SPEED, "Speed " + preferredSpeed + "×", R.drawable.ic_player_speed);
+            builder.addCustomAction(BACK, "Back 15 seconds", R.drawable.ic_car_seek_back);
+            builder.addCustomAction(FORWARD, "Forward 30 seconds", R.drawable.ic_car_seek_forward);
+            builder.addCustomAction(CYCLE_SPEED, "Speed " + CarPlaybackSpeed.label(preferredSpeed),
+                    carSpeedIcon(preferredSpeed));
             if (carDownloadState != Store.PENDING && carDownloadState != Store.DOWNLOADED)
                 builder.addCustomAction(CAR_DOWNLOAD, "Download", R.drawable.ic_player_download);
             boolean played = store.listened(current.id);

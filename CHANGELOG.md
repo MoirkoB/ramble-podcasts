@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.5
+
+- Show the oldest unplayed episodes first in Android Auto, with an option to reverse the order.
+- When autoplay is on, continue only if the next episode in the selected list is from the same podcast.
+- Show the current speed on the car player and tap it to cycle presets. Replace the seek icons with sharper 15- and 30-second icons.
+
 ## 1.5.4
 
 - Retain the original episode identity, artwork variants and chapter details for newly archived downloads. Old downloads still open without a migration.
