@@ -1,4 +1,5 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package app.singleshow.podcast
 
 import android.annotation.SuppressLint
@@ -19,10 +20,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -30,7 +32,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
-import kotlin.coroutines.resume
 
 @Composable
 internal fun CommentChaptersScreen(
@@ -41,14 +42,17 @@ internal fun CommentChaptersScreen(
     close: () -> Unit,
 ) {
     val context = LocalContext.current
-    val authorPreferences = remember(context) {
-        context.getSharedPreferences("chapter_author", android.content.Context.MODE_PRIVATE)
-    }
-    var preferredAuthorInput by rememberSaveable(podcastKey) {
-        mutableStateOf(
-            if (podcastKey.isBlank()) "" else authorPreferences.getString(podcastKey, "").orEmpty(),
-        )
-    }
+    val authorPreferences =
+        remember(context) {
+            context.getSharedPreferences("chapter_author", android.content.Context.MODE_PRIVATE)
+        }
+    var preferredAuthorInput by
+        rememberSaveable(podcastKey) {
+            mutableStateOf(
+                if (podcastKey.isBlank()) ""
+                else authorPreferences.getString(podcastKey, "").orEmpty()
+            )
+        }
     var activeAuthor by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     var input by rememberSaveable { mutableStateOf("") }
@@ -60,9 +64,11 @@ internal fun CommentChaptersScreen(
     var error by rememberSaveable { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
     val snack = remember { SnackbarHostState() }
-    val chapters = remember(source) {
-        if (source.isBlank()) emptyList() else runCatching { CommentChapters.parse(source) }.getOrDefault(emptyList())
-    }
+    val chapters =
+        remember(source) {
+            if (source.isBlank()) emptyList()
+            else runCatching { CommentChapters.parse(source) }.getOrDefault(emptyList())
+        }
 
     fun convert(text: String, by: String) {
         try {
@@ -84,17 +90,24 @@ internal fun CommentChaptersScreen(
         }
     }
     if (target != null) {
-        CommentBrowser(target, activeAuthor, modifier, back = { targetUrl = null }, paste = {
-            targetUrl = null
-            showPaste = true
-        }, converted = { text, by ->
-            targetUrl = null
-            convert(text, by)
-            if (error.isNotEmpty()) {
-                pastedText = text
+        CommentBrowser(
+            target,
+            activeAuthor,
+            modifier,
+            back = { targetUrl = null },
+            paste = {
+                targetUrl = null
                 showPaste = true
-            }
-        })
+            },
+            converted = { text, by ->
+                targetUrl = null
+                convert(text, by)
+                if (error.isNotEmpty()) {
+                    pastedText = text
+                    showPaste = true
+                }
+            },
+        )
         return
     }
 
@@ -102,29 +115,65 @@ internal fun CommentChaptersScreen(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = { CommentToolBar("Import from YouTube", close, enabled = !importing) },
-        snackbarHost = { SnackbarHost(snack) }
+        snackbarHost = { SnackbarHost(snack) },
     ) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).imePadding(),
-            contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).imePadding(),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             item {
-                Text(episodeTitle, style = MaterialTheme.typography.titleSmall, maxLines = 2,
-                    overflow = TextOverflow.Ellipsis)
+                Text(
+                    episodeTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Text("Paste a YouTube comment link with timestamps.", Modifier.padding(top = 4.dp))
-                OutlinedTextField(input, { input = it.take(2048); error = "" },
-                    label = { Text("YouTube comment link") }, singleLine = true, enabled = !importing,
+                OutlinedTextField(
+                    input,
+                    {
+                        input = it.take(2048)
+                        error = ""
+                    },
+                    label = { Text("YouTube comment link") },
+                    singleLine = true,
+                    enabled = !importing,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     trailingIcon = {
-                        IconButton(enabled = !importing, onClick = {
-                            val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
-                            val item = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
-                            val value = item?.text?.toString() ?: item?.uri?.toString()
-                            if (value != null) { input = value.trim().take(2048); error = "" }
-                        }) { Icon(painterResource(R.drawable.ic_paste_feed), contentDescription = "Paste comment link") }
-                    })
+                        IconButton(
+                            enabled = !importing,
+                            onClick = {
+                                val clipboard =
+                                    context.getSystemService(
+                                        android.content.ClipboardManager::class.java
+                                    )
+                                val item =
+                                    clipboard
+                                        ?.primaryClip
+                                        ?.takeIf { it.itemCount > 0 }
+                                        ?.getItemAt(0)
+                                val value = item?.text?.toString() ?: item?.uri?.toString()
+                                if (value != null) {
+                                    input = value.trim().take(2048)
+                                    error = ""
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_paste_feed),
+                                contentDescription = "Paste comment link",
+                            )
+                        }
+                    },
+                )
                 OutlinedTextField(
                     value = preferredAuthorInput,
-                    onValueChange = { preferredAuthorInput = it.take(102); error = "" },
+                    onValueChange = {
+                        preferredAuthorInput = it.take(102)
+                        error = ""
+                    },
                     label = { Text("Preferred YouTube author (optional)") },
                     supportingText = {
                         if (podcastKey.isNotBlank()) Text("Saved on this device for this podcast.")
@@ -133,66 +182,117 @@ internal fun CommentChaptersScreen(
                     enabled = !importing,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 )
-                rowActions {
-                    Button(enabled = input.isNotBlank() && !importing, onClick = {
-                        val link = CommentChapters.parseLink(input)
-                        val handle = CommentChapters.normalizeHandle(preferredAuthorInput)
-                        when {
-                            link == null -> error = "Use a link to the comment, not just the video."
-                            handle == null -> error = "Enter a YouTube @handle, or leave it blank."
-                            else -> {
-                                if (podcastKey.isNotBlank()) {
-                                    val edit = authorPreferences.edit()
-                                    if (handle.isEmpty()) edit.remove(podcastKey) else edit.putString(podcastKey, handle)
-                                    edit.apply()
+                RowActions {
+                    Button(
+                        enabled = input.isNotBlank() && !importing,
+                        onClick = {
+                            val link = CommentChapters.parseLink(input)
+                            val handle = CommentChapters.normalizeHandle(preferredAuthorInput)
+                            when {
+                                link == null ->
+                                    error = "Use a link to the comment, not just the video."
+                                handle == null ->
+                                    error = "Enter a YouTube @handle, or leave it blank."
+                                else -> {
+                                    if (podcastKey.isNotBlank()) {
+                                        val edit = authorPreferences.edit()
+                                        if (handle.isEmpty()) edit.remove(podcastKey)
+                                        else edit.putString(podcastKey, handle)
+                                        edit.apply()
+                                    }
+                                    activeAuthor = handle
+                                    error = ""
+                                    targetUrl = link.url()
                                 }
-                                activeAuthor = handle
-                                error = ""
-                                targetUrl = link.url()
                             }
-                        }
-                    }) { Text("Get chapters") }
-                    TextButton(enabled = !importing, onClick = { showPaste = !showPaste; error = "" }) {
+                        },
+                    ) {
+                        Text("Get chapters")
+                    }
+                    TextButton(
+                        enabled = !importing,
+                        onClick = {
+                            showPaste = !showPaste
+                            error = ""
+                        },
+                    ) {
                         Text(if (showPaste) "Hide text input" else "Paste instead")
                     }
                 }
             }
-            if (showPaste) item {
-                OutlinedTextField(pastedText, { pastedText = it.take(CommentChapters.MAX_TEXT + 1); error = "" },
-                    label = { Text("Comment text") }, minLines = 4, maxLines = 8,
-                    enabled = !importing, modifier = Modifier.fillMaxWidth())
-                Button(enabled = pastedText.isNotBlank() && !importing, onClick = { convert(pastedText, "") },
-                    modifier = Modifier.padding(top = 8.dp)) { Text("Convert text") }
-            }
+            if (showPaste)
+                item {
+                    OutlinedTextField(
+                        pastedText,
+                        {
+                            pastedText = it.take(CommentChapters.MAX_TEXT + 1)
+                            error = ""
+                        },
+                        label = { Text("Comment text") },
+                        minLines = 4,
+                        maxLines = 8,
+                        enabled = !importing,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        enabled = pastedText.isNotBlank() && !importing,
+                        onClick = { convert(pastedText, "") },
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text("Convert text")
+                    }
+                }
             if (error.isNotEmpty()) item { Text(error, color = MaterialTheme.colorScheme.error) }
             if (chapters.isNotEmpty()) {
                 item {
                     HorizontalDivider()
-                    rowActions {
-                        Text("${chapters.size} chapters", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        FilledTonalButton(enabled = !importing, onClick = {
-                            importing = true
-                            scope.launch {
-                                val failure = try {
-                                    onImport(CommentChapters.json(chapters, author))
-                                    null
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    (e as? java.io.IOException)?.message ?: "Couldn’t import the chapters."
-                                } finally {
-                                    importing = false
+                    RowActions {
+                        Text(
+                            "${chapters.size} chapters",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalButton(
+                            enabled = !importing,
+                            onClick = {
+                                importing = true
+                                scope.launch {
+                                    val failure =
+                                        try {
+                                            onImport(CommentChapters.json(chapters, author))
+                                            null
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            (e as? java.io.IOException)?.message
+                                                ?: "Couldn’t import the chapters."
+                                        } finally {
+                                            importing = false
+                                        }
+                                    if (failure == null) close() else snack.showSnackbar(failure)
                                 }
-                                if (failure == null) close() else snack.showSnackbar(failure)
-                            }
-                        }) { Text("Import chapters") }
+                            },
+                        ) {
+                            Text("Import chapters")
+                        }
                     }
                     if (author.isNotBlank())
-                        Text(author, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            author,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                 }
                 items(chapters) { chapter ->
-                    ListItem(headlineContent = { Text(chapter.title) },
-                        leadingContent = { Text(chapterTime(chapter.startMs / 1000), color = MaterialTheme.colorScheme.primary) })
+                    ListItem(
+                        headlineContent = { Text(chapter.title) },
+                        leadingContent = {
+                            Text(
+                                chapterTime(chapter.startMs / 1000),
+                                color = MaterialTheme.colorScheme.primary,
+                            )
+                        },
+                    )
                 }
             }
         }
@@ -200,30 +300,52 @@ internal fun CommentChaptersScreen(
 }
 
 @Composable
-private fun rowActions(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, content = content)
+private fun RowActions(content: @Composable RowScope.() -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+        content = content,
+    )
 }
 
 @Composable
 private fun CommentToolBar(title: String, back: () -> Unit, enabled: Boolean = true) {
-    TopAppBar(title = { Text(title) }, windowInsets = WindowInsets(0, 0, 0, 0), navigationIcon = {
-        IconButton(onClick = back, enabled = enabled) { Icon(painterResource(R.drawable.ic_navigate_back), contentDescription = "Back") }
-    })
+    TopAppBar(
+        title = { Text(title) },
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        navigationIcon = {
+            IconButton(onClick = back, enabled = enabled) {
+                Icon(painterResource(R.drawable.ic_navigate_back), contentDescription = "Back")
+            }
+        },
+    )
 }
 
 private fun chapterTime(seconds: Long): String {
     val mm = (seconds / 60) % 60
     val ss = (seconds % 60).toString().padStart(2, '0')
-    return if (seconds >= 3600) "${seconds / 3600}:${mm.toString().padStart(2, '0')}:$ss" else "$mm:$ss"
+    return if (seconds >= 3600) "${seconds / 3600}:${mm.toString().padStart(2, '0')}:$ss"
+    else "$mm:$ss"
 }
 
-private data class CommentChoice(val text: String, val author: String, val chapters: List<Feed.Chapter>)
+private data class CommentChoice(
+    val text: String,
+    val author: String,
+    val chapters: List<Feed.Chapter>,
+)
 
-@SuppressLint("SetJavaScriptEnabled") // Necessary for YouTube's public comment UI; no native JS bridge.
+@SuppressLint(
+    "SetJavaScriptEnabled"
+) // Necessary for YouTube's public comment UI; no native JS bridge.
 @Composable
 private fun CommentBrowser(
-    link: CommentChapters.Link, preferredAuthor: String, modifier: Modifier, back: () -> Unit, paste: () -> Unit, converted: (String, String) -> Unit
+    link: CommentChapters.Link,
+    preferredAuthor: String,
+    modifier: Modifier,
+    back: () -> Unit,
+    paste: () -> Unit,
+    converted: (String, String) -> Unit,
 ) {
     val context = LocalContext.current
     val latestConverted by rememberUpdatedState(converted)
@@ -231,9 +353,10 @@ private fun CommentBrowser(
     val script = remember {
         context.assets.open("linked-comment.js").bufferedReader().use { it.readText().trim() }
     }
-    val arguments = remember(link.video, link.comment) {
-        "${JSONObject.quote(link.video)},${JSONObject.quote(link.comment)}"
-    }
+    val arguments =
+        remember(link.video, link.comment) {
+            "${JSONObject.quote(link.video)},${JSONObject.quote(link.comment)}"
+        }
     var browser by remember { mutableStateOf<WebView?>(null) }
     var generation by remember { mutableIntStateOf(0) }
     var autoLooking by remember { mutableStateOf(true) }
@@ -250,10 +373,17 @@ private fun CommentBrowser(
         if (!autoLooking) return@LaunchedEffect
         val started = android.os.SystemClock.elapsedRealtime()
         while (android.os.SystemClock.elapsedRealtime() - started < 65_000) {
-            if (!failed && android.os.SystemClock.elapsedRealtime() - started >= 12_000) timedOut = true
+            if (!failed && android.os.SystemClock.elapsedRealtime() - started >= 12_000)
+                timedOut = true
             val current = view.url
             if (current != null && CommentChapters.youtubeHost(Uri.parse(current).host)) {
-                val result = withTimeoutOrNull(1800) { evaluateComment(view, "($script)($arguments,false,${JSONObject.quote(preferredAuthor)})") }
+                val result =
+                    withTimeoutOrNull(1800) {
+                        evaluateComment(
+                            view,
+                            "($script)($arguments,false,${JSONObject.quote(preferredAuthor)})",
+                        )
+                    }
                 if (usePreferredAuthor && result != null) {
                     ambiguousAuthor = result.optBoolean("ambiguous")
                 }
@@ -283,59 +413,94 @@ private fun CommentBrowser(
         chooseError = ""
         scope.launch {
             try {
-                val result = withTimeoutOrNull(3000) { evaluateComment(view, "($script)($arguments,true,${JSONObject.quote(preferredAuthor)})") }
+                val result =
+                    withTimeoutOrNull(3000) {
+                        evaluateComment(
+                            view,
+                            "($script)($arguments,true,${JSONObject.quote(preferredAuthor)})",
+                        )
+                    }
                 val rows = result?.optJSONArray("choices")
                 choices = buildList {
-                    if (rows != null) for (i in 0 until rows.length()) {
-                        val row = rows.optJSONObject(i) ?: continue
-                        val text = row.optString("text")
-                        val parsed = runCatching { CommentChapters.parse(text) }.getOrNull() ?: continue
-                        add(CommentChoice(text, row.optString("author"), parsed))
-                    }
+                    if (rows != null)
+                        for (i in 0 until rows.length()) {
+                            val row = rows.optJSONObject(i) ?: continue
+                            val text = row.optString("text")
+                            val parsed =
+                                runCatching { CommentChapters.parse(text) }.getOrNull() ?: continue
+                            add(CommentChoice(text, row.optString("author"), parsed))
+                        }
                 }
-                if (choices.isEmpty()) chooseError = if (result?.optBoolean("tooLong") == true)
-                    "The timestamp comment is too long to convert."
-                else "No timestamp lists found. Open Comments and scroll to the comment, then try again."
-            } finally { choosing = false }
+                if (choices.isEmpty())
+                    chooseError =
+                        if (result?.optBoolean("tooLong") == true)
+                            "The timestamp comment is too long to convert."
+                        else
+                            "No timestamp lists found. Open Comments and scroll to the comment, then try again."
+            } finally {
+                choosing = false
+            }
         }
     }
 
-    Scaffold(modifier = modifier, contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        topBar = { CommentToolBar("YouTube comment", back) }) { padding ->
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { CommentToolBar("YouTube comment", back) },
+    ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
-                Text(when {
-                    tooLong -> "The comment is too long to convert."
-                    failed -> if (usePreferredAuthor) "YouTube didn’t load. Try reloading." else "YouTube didn’t load. You can paste the comment instead."
-                    chooseError.isNotEmpty() -> chooseError
-                    choosing -> "Reading the comments on this page…"
-                    usePreferredAuthor && ambiguousAuthor -> "Found more than one list by $preferredAuthor. Open the link to the exact comment."
-                    usePreferredAuthor && (timedOut || !autoLooking) -> "No timestamps by $preferredAuthor yet. Open Comments if they’re closed."
-                    usePreferredAuthor -> "Open Comments if needed. Ramble will look for timestamps by $preferredAuthor."
-                    timedOut || !autoLooking -> "When the comment is on screen, tap Choose comment."
-                    else -> "Open Comments if needed. If the comment is on screen, tap Choose comment."
-                }, style = MaterialTheme.typography.bodyMedium)
-                rowActions {
-                    if (failed) TextButton(onClick = {
-                        failed = false
-                        timedOut = false
-                        chooseError = ""
-                        autoLooking = true
-                        browser?.reload()
-                        generation++
-                    }) { Text("Reload") }
-                    else FilledTonalButton(onClick = {
-                        if (usePreferredAuthor) {
-                            chooseError = ""
-                            tooLong = false
-                            timedOut = false
-                            ambiguousAuthor = false
-                            autoLooking = true
-                            generation++
-                        } else chooseComment()
-                    }, enabled = !choosing && browser != null) {
-                        Text(if (usePreferredAuthor) "Check again" else "Choose comment")
-                    }
+                Text(
+                    when {
+                        tooLong -> "The comment is too long to convert."
+                        failed ->
+                            if (usePreferredAuthor) "YouTube didn’t load. Try reloading."
+                            else "YouTube didn’t load. You can paste the comment instead."
+                        chooseError.isNotEmpty() -> chooseError
+                        choosing -> "Reading the comments on this page…"
+                        usePreferredAuthor && ambiguousAuthor ->
+                            "Found more than one list by $preferredAuthor. Open the link to the exact comment."
+                        usePreferredAuthor && (timedOut || !autoLooking) ->
+                            "No timestamps by $preferredAuthor yet. Open Comments if they’re closed."
+                        usePreferredAuthor ->
+                            "Open Comments if needed. Ramble will look for timestamps by $preferredAuthor."
+                        timedOut || !autoLooking ->
+                            "When the comment is on screen, tap Choose comment."
+                        else ->
+                            "Open Comments if needed. If the comment is on screen, tap Choose comment."
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                RowActions {
+                    if (failed)
+                        TextButton(
+                            onClick = {
+                                failed = false
+                                timedOut = false
+                                chooseError = ""
+                                autoLooking = true
+                                browser?.reload()
+                                generation++
+                            }
+                        ) {
+                            Text("Reload")
+                        }
+                    else
+                        FilledTonalButton(
+                            onClick = {
+                                if (usePreferredAuthor) {
+                                    chooseError = ""
+                                    tooLong = false
+                                    timedOut = false
+                                    ambiguousAuthor = false
+                                    autoLooking = true
+                                    generation++
+                                } else chooseComment()
+                            },
+                            enabled = !choosing && browser != null,
+                        ) {
+                            Text(if (usePreferredAuthor) "Check again" else "Choose comment")
+                        }
                     if (!usePreferredAuthor) TextButton(onClick = paste) { Text("Paste instead") }
                 }
             }
@@ -348,20 +513,31 @@ private fun CommentBrowser(
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
                         CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest): Boolean =
-                                request.isForMainFrame && !CommentChapters.mayNavigate(request.url.toString())
+                        webViewClient =
+                            object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest,
+                                ): Boolean =
+                                    request.isForMainFrame &&
+                                        !CommentChapters.mayNavigate(request.url.toString())
 
-                            override fun onReceivedError(view: WebView?, request: WebResourceRequest,
-                                error: android.webkit.WebResourceError?) {
-                                if (request.isForMainFrame) failed = true
-                            }
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest,
+                                    error: android.webkit.WebResourceError?,
+                                ) {
+                                    if (request.isForMainFrame) failed = true
+                                }
 
-                            override fun onReceivedHttpError(view: WebView?, request: WebResourceRequest,
-                                response: android.webkit.WebResourceResponse?) {
-                                if (request.isForMainFrame) failed = true
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest,
+                                    response: android.webkit.WebResourceResponse?,
+                                ) {
+                                    if (request.isForMainFrame) failed = true
+                                }
                             }
-                        }
                         browser = this
                         loadUrl(link.url())
                     }
@@ -371,39 +547,49 @@ private fun CommentBrowser(
                     view.stopLoading()
                     view.destroy()
                 },
-                modifier = Modifier.fillMaxWidth().weight(1f)
+                modifier = Modifier.fillMaxWidth().weight(1f),
             )
         }
     }
-    if (choices.isNotEmpty()) AlertDialog(
-        onDismissRequest = { choices = emptyList() },
-        title = { Text("Choose the comment") },
-        text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
-                items(choices) { choice ->
-                    ListItem(
-                        headlineContent = { Text(choice.author.ifBlank { "Timestamp comment" }) },
-                        supportingContent = {
-                            val sample = choice.chapters.take(2).joinToString(" · ") { it.title }
-                            Text("${choice.chapters.size} chapters · $sample", maxLines = 3, overflow = TextOverflow.Ellipsis)
-                        },
-                        modifier = Modifier.clickable {
-                            latestConverted(choice.text, choice.author)
-                        }
-                    )
-                    HorizontalDivider()
+    if (choices.isNotEmpty())
+        AlertDialog(
+            onDismissRequest = { choices = emptyList() },
+            title = { Text("Choose the comment") },
+            text = {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp)) {
+                    items(choices) { choice ->
+                        ListItem(
+                            headlineContent = {
+                                Text(choice.author.ifBlank { "Timestamp comment" })
+                            },
+                            supportingContent = {
+                                val sample =
+                                    choice.chapters.take(2).joinToString(" · ") { it.title }
+                                Text(
+                                    "${choice.chapters.size} chapters · $sample",
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            modifier =
+                                Modifier.clickable { latestConverted(choice.text, choice.author) },
+                        )
+                        HorizontalDivider()
+                    }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Cancel") } }
-    )
+            },
+            confirmButton = { TextButton(onClick = { choices = emptyList() }) { Text("Cancel") } },
+        )
 }
 
 private suspend fun evaluateComment(view: WebView, script: String): JSONObject? =
     suspendCancellableCoroutine { continuation ->
         view.evaluateJavascript(script) { result ->
             if (continuation.isActive) {
-                val data = result?.let { runCatching { JSONTokener(it).nextValue() as? JSONObject }.getOrNull() }
+                val data =
+                    result?.let {
+                        runCatching { JSONTokener(it).nextValue() as? JSONObject }.getOrNull()
+                    }
                 continuation.resume(data)
             }
         }

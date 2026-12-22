@@ -1,7 +1,7 @@
 package app.singleshow.podcast;
 
-import java.util.List;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.ToLongFunction;
@@ -11,7 +11,9 @@ import java.util.regex.Pattern;
 final class PlaybackOrder {
     static final String PHONE = "phone";
     private static final String PREFIX = "queue|";
-    private static final Pattern CAR_SCOPE = Pattern.compile("all|downloads|unplayed(?:-oldest|-newest)?|played|progress|show:[0-9a-f]{64}");
+    private static final Pattern CAR_SCOPE =
+            Pattern.compile(
+                    "all|downloads|unplayed(?:-oldest|-newest)?|played|progress|show:[0-9a-f]{64}");
     private static final Pattern EPISODE_ID = Pattern.compile("(rss:)?[0-9a-f]{64}");
 
     private PlaybackOrder() {}
@@ -25,8 +27,10 @@ final class PlaybackOrder {
         int split = mediaId.indexOf('|', PREFIX.length());
         if (split < 0) return null;
         String scope = mediaId.substring(PREFIX.length(), split);
-        return CAR_SCOPE.matcher(scope).matches() && EPISODE_ID.matcher(mediaId.substring(split + 1)).matches()
-                ? scope : null;
+        return CAR_SCOPE.matcher(scope).matches()
+                        && EPISODE_ID.matcher(mediaId.substring(split + 1)).matches()
+                ? scope
+                : null;
     }
 
     static String episodeId(String mediaId) {
@@ -49,29 +53,41 @@ final class PlaybackOrder {
 
     static List<Feed.Episode> dateOrder(List<Feed.Episode> episodes, boolean newestFirst) {
         List<Feed.Episode> ordered = new ArrayList<>(episodes);
-        java.util.Map<String,Long> dates = new java.util.HashMap<>();
+        java.util.Map<String, Long> dates = new java.util.HashMap<>();
         for (Feed.Episode episode : episodes) dates.put(episode.id, Store.timestamp(episode.date));
-        ordered.sort((left,right) -> {
-            long l = dates.get(left.id), r = dates.get(right.id);
-            if (l == Long.MIN_VALUE) return r == Long.MIN_VALUE ? 0 : 1;
-            if (r == Long.MIN_VALUE) return -1;
-            return newestFirst ? Long.compare(r,l) : Long.compare(l,r);
-        });
+        ordered.sort(
+                (left, right) -> {
+                    long l = dates.get(left.id), r = dates.get(right.id);
+                    if (l == Long.MIN_VALUE) return r == Long.MIN_VALUE ? 0 : 1;
+                    if (r == Long.MIN_VALUE) return -1;
+                    return newestFirst ? Long.compare(r, l) : Long.compare(l, r);
+                });
         return ordered;
     }
 
-    static String immediateNext(List<String> ordered, String current,
-            Function<String,String> podcastOf, Predicate<String> available) {
+    static String immediateNext(
+            List<String> ordered,
+            String current,
+            Function<String, String> podcastOf,
+            Predicate<String> available) {
         int position = ordered.indexOf(current);
         if (position < 0 || position + 1 >= ordered.size()) return null;
         String next = ordered.get(position + 1);
         String podcast = podcastOf.apply(current);
-        return podcast != null && !podcast.isEmpty() && podcast.equals(podcastOf.apply(next))
-                && available.test(next) ? next : null;
+        return podcast != null
+                        && !podcast.isEmpty()
+                        && podcast.equals(podcastOf.apply(next))
+                        && available.test(next)
+                ? next
+                : null;
     }
 
-    static String nextInPodcast(List<String> ordered, String current, int direction,
-            Function<String, String> podcastOf, Predicate<String> available) {
+    static String nextInPodcast(
+            List<String> ordered,
+            String current,
+            int direction,
+            Function<String, String> podcastOf,
+            Predicate<String> available) {
         int position = ordered.indexOf(current);
         if (position < 0 || (direction != 1 && direction != -1)) return null;
         String podcast = podcastOf.apply(current);

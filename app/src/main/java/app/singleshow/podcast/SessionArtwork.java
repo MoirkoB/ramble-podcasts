@@ -2,6 +2,7 @@ package app.singleshow.podcast;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+
 import java.io.File;
 
 final class SessionArtwork {

@@ -1,17 +1,20 @@
 package app.singleshow.podcast;
 
-import org.junit.Test;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.Test;
+
 public final class PlayerWindowLayoutTest {
-    @Test public void wideTallWindowsHaveSeparatePlayerAndNotes() {
+    @Test
+    public void wideTallWindowsHaveSeparatePlayerAndNotes() {
         assertTrue(PlayerWindowLayout.useDualPane(674, 720));
         assertTrue(PlayerWindowLayout.useDualPane(720, 674));
         assertTrue(PlayerWindowLayout.useDualPane(600, 400));
     }
 
-    @Test public void shortNarrowWindowsUseCompactPlayback() {
+    @Test
+    public void shortNarrowWindowsUseCompactPlayback() {
         assertTrue(PlayerWindowLayout.useCompactPlayer(360, 312));
         assertTrue(PlayerWindowLayout.useCompactPlayer(384, 399));
         assertTrue(PlayerWindowLayout.useCompactPlayer(820, 240));
@@ -20,7 +23,8 @@ public final class PlayerWindowLayoutTest {
         assertFalse(PlayerWindowLayout.useCompactPlayer(674, 720));
     }
 
-    @Test public void narrowOrShortWindowsKeepTheSlidingSheet() {
+    @Test
+    public void narrowOrShortWindowsKeepTheSlidingSheet() {
         assertFalse(PlayerWindowLayout.useDualPane(384, 870));
         assertFalse(PlayerWindowLayout.useDualPane(870, 384));
         assertFalse(PlayerWindowLayout.useDualPane(599, 800));

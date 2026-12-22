@@ -1,10 +1,16 @@
 package app.singleshow.podcast;
 
+/** Persisted values used in the list, backups and autoplay. Keep the numbers stable. */
 final class EpisodeFilter {
+    static final int ALL = 0;
+    static final int UNPLAYED = 1;
+    static final int PLAYED = 2;
+    private static final int LEGACY_IN_PROGRESS = 3;
+
     private EpisodeFilter() {}
 
     static int normalize(int status) {
-        if (status == 3) return 1; // The former In progress filter is now Unplayed.
-        return status >= 0 && status <= 2 ? status : 0;
+        if (status == LEGACY_IN_PROGRESS) return UNPLAYED;
+        return status >= ALL && status <= PLAYED ? status : ALL;
     }
 }

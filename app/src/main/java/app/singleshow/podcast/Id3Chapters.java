@@ -20,8 +20,8 @@ public final class Id3Chapters {
 
     public static List<Feed.Chapter> parse(InputStream input) throws IOException {
         byte[] header = new byte[HEADER];
-        if (!readFully(input, header) || header[0] != 'I' || header[1] != 'D'
-                || header[2] != '3') return Collections.emptyList();
+        if (!readFully(input, header) || header[0] != 'I' || header[1] != 'D' || header[2] != '3')
+            return Collections.emptyList();
         int version = header[3] & 255;
         if (version != 3 && version != 4) return Collections.emptyList();
         int size = synchsafe(header, 6);
@@ -54,8 +54,14 @@ public final class Id3Chapters {
                     // When a frame advertises a data length indicator it precedes the payload.
                     int offset = (flags & 1) == 0 ? 0 : 4;
                     if (payload + offset < end) {
-                        add(result, tag, payload + offset, end,
-                                globalUnsync || (flags & 2) != 0, (flags & 1) != 0, version);
+                        add(
+                                result,
+                                tag,
+                                payload + offset,
+                                end,
+                                globalUnsync || (flags & 2) != 0,
+                                (flags & 1) != 0,
+                                version);
                     }
                 }
                 if (result.size() >= MAX_CHAPTERS) break;
@@ -66,8 +72,14 @@ public final class Id3Chapters {
         return Collections.unmodifiableList(result);
     }
 
-    private static void add(List<Feed.Chapter> out, byte[] bytes, int start, int end,
-                            boolean unsync, boolean lengthIndicator, int version) {
+    private static void add(
+            List<Feed.Chapter> out,
+            byte[] bytes,
+            int start,
+            int end,
+            boolean unsync,
+            boolean lengthIndicator,
+            int version) {
         if (lengthIndicator && synchsafe(bytes, start - 4) < 0) return;
         if (unsync) {
             bytes = deunsync(bytes, start, end);
@@ -84,8 +96,8 @@ public final class Id3Chapters {
         out.add(new Feed.Chapter(ms, title));
     }
 
-    private static String chapterTitle(byte[] bytes, int start, int end, int version,
-                                       boolean alreadyUnsynced) {
+    private static String chapterTitle(
+            byte[] bytes, int start, int end, int version, boolean alreadyUnsynced) {
         for (int p = start; p <= end - HEADER; ) {
             if (!validFrameName(bytes, p)) break;
             long length = version == 4 ? synchsafe(bytes, p + 4) : uint32(bytes, p + 4);
@@ -116,11 +128,20 @@ public final class Id3Chapters {
         if (end <= start + 1) return "";
         Charset cs;
         switch (bytes[start]) {
-            case 0: cs = StandardCharsets.ISO_8859_1; break;
-            case 1: cs = StandardCharsets.UTF_16; break;
-            case 2: cs = StandardCharsets.UTF_16BE; break;
-            case 3: cs = StandardCharsets.UTF_8; break;
-            default: return "";
+            case 0:
+                cs = StandardCharsets.ISO_8859_1;
+                break;
+            case 1:
+                cs = StandardCharsets.UTF_16;
+                break;
+            case 2:
+                cs = StandardCharsets.UTF_16BE;
+                break;
+            case 3:
+                cs = StandardCharsets.UTF_8;
+                break;
+            default:
+                return "";
         }
         String text = new String(bytes, start + 1, end - start - 1, cs);
         int zero = text.indexOf('\0');
@@ -139,8 +160,10 @@ public final class Id3Chapters {
     }
 
     private static boolean named(byte[] input, int p, String name) {
-        return input[p] == name.charAt(0) && input[p + 1] == name.charAt(1)
-                && input[p + 2] == name.charAt(2) && input[p + 3] == name.charAt(3);
+        return input[p] == name.charAt(0)
+                && input[p + 1] == name.charAt(1)
+                && input[p + 2] == name.charAt(2)
+                && input[p + 3] == name.charAt(3);
     }
 
     private static boolean validFrameName(byte[] bytes, int p) {
@@ -157,8 +180,10 @@ public final class Id3Chapters {
     }
 
     private static long uint32(byte[] bytes, int p) {
-        return (bytes[p] & 255L) << 24 | (bytes[p + 1] & 255L) << 16
-                | (bytes[p + 2] & 255L) << 8 | (bytes[p + 3] & 255L);
+        return (bytes[p] & 255L) << 24
+                | (bytes[p + 1] & 255L) << 16
+                | (bytes[p + 2] & 255L) << 8
+                | (bytes[p + 3] & 255L);
     }
 
     private static boolean readFully(InputStream input, byte[] target) throws IOException {

@@ -1,23 +1,23 @@
 package app.singleshow.podcast;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserFactory;
+
 import java.io.ByteArrayOutputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import org.xmlpull.v1.XmlPullParser;
-import org.xmlpull.v1.XmlPullParserFactory;
+import java.util.Map;
 
 /** Local, bounded parsing for an RSS feed with audio enclosures and optional chapter metadata. */
 public final class Feed {
@@ -45,26 +45,96 @@ public final class Feed {
         public final List<String> artworkUrls;
         final String originalId;
 
-        public Episode(String id, String title, String description, String artwork, String audio,
-                       String chapters, String date, long durationMs, List<Chapter> embeddedChapters) {
-            this(id, title, description, artwork, audio, chapters, date, durationMs, -1, embeddedChapters);
+        public Episode(
+                String id,
+                String title,
+                String description,
+                String artwork,
+                String audio,
+                String chapters,
+                String date,
+                long durationMs,
+                List<Chapter> embeddedChapters) {
+            this(
+                    id,
+                    title,
+                    description,
+                    artwork,
+                    audio,
+                    chapters,
+                    date,
+                    durationMs,
+                    -1,
+                    embeddedChapters);
         }
 
-        public Episode(String id, String title, String description, String artwork, String audio,
-                       String chapters, String date, long durationMs, long lengthBytes,
-                       List<Chapter> embeddedChapters) {
-            this(id,title,description,artwork,audio,chapters,date,durationMs,lengthBytes,embeddedChapters,
-                    artwork == null || artwork.isEmpty() ? Collections.emptyList() : Collections.singletonList(artwork));
+        public Episode(
+                String id,
+                String title,
+                String description,
+                String artwork,
+                String audio,
+                String chapters,
+                String date,
+                long durationMs,
+                long lengthBytes,
+                List<Chapter> embeddedChapters) {
+            this(
+                    id,
+                    title,
+                    description,
+                    artwork,
+                    audio,
+                    chapters,
+                    date,
+                    durationMs,
+                    lengthBytes,
+                    embeddedChapters,
+                    artwork == null || artwork.isEmpty()
+                            ? Collections.emptyList()
+                            : Collections.singletonList(artwork));
         }
 
-        public Episode(String id, String title, String description, String artwork, String audio,
-                       String chapters, String date, long durationMs, long lengthBytes,
-                       List<Chapter> embeddedChapters,List<String> artworkUrls) {
-            this(id,title,description,artwork,audio,chapters,date,durationMs,lengthBytes,embeddedChapters,artworkUrls,id);
+        public Episode(
+                String id,
+                String title,
+                String description,
+                String artwork,
+                String audio,
+                String chapters,
+                String date,
+                long durationMs,
+                long lengthBytes,
+                List<Chapter> embeddedChapters,
+                List<String> artworkUrls) {
+            this(
+                    id,
+                    title,
+                    description,
+                    artwork,
+                    audio,
+                    chapters,
+                    date,
+                    durationMs,
+                    lengthBytes,
+                    embeddedChapters,
+                    artworkUrls,
+                    id);
         }
 
-        Episode(String id,String title,String description,String artwork,String audio,String chapters,String date,
-                long durationMs,long lengthBytes,List<Chapter> embeddedChapters,List<String> artworkUrls,String originalId) {
+        Episode(
+                String id,
+                String title,
+                String description,
+                String artwork,
+                String audio,
+                String chapters,
+                String date,
+                long durationMs,
+                long lengthBytes,
+                List<Chapter> embeddedChapters,
+                List<String> artworkUrls,
+                String originalId) {
             this.artworkUrls = immutable(artworkUrls);
             this.id = id;
             this.originalId = originalId;
@@ -106,15 +176,19 @@ public final class Feed {
         String base = withBase(baseUrl, x);
         if (name(x, ATOM, "feed")) {
             Feed feed = parseShow(x, base, true);
-            while (next(x) != XmlPullParser.END_DOCUMENT) { /* Validate the rest. */ }
+            while (next(x) != XmlPullParser.END_DOCUMENT) {
+                /* Validate the rest. */
+            }
             return feed;
         }
         if (!name(x, "", "rss")) throw new IOException("Expected an RSS or Atom podcast feed");
         int rootDepth = x.getDepth();
         Feed show = null;
         while ((e = next(x)) != XmlPullParser.END_DOCUMENT) {
-            if (e == XmlPullParser.START_TAG && x.getDepth() == rootDepth + 1
-                    && name(x, "", "channel") && show == null) {
+            if (e == XmlPullParser.START_TAG
+                    && x.getDepth() == rootDepth + 1
+                    && name(x, "", "channel")
+                    && show == null) {
                 show = parseShow(x, withBase(base, x), false);
             }
         }
@@ -133,13 +207,13 @@ public final class Feed {
             if (name(x, ns, "title")) {
                 title = first(title, body(x));
             } else if (isItunes(x, "image")) {
-                itunesArt = first(itunesArt, imageAttributes(x,b), resolve(b, body(x)));
+                itunesArt = first(itunesArt, imageAttributes(x, b), resolve(b, body(x)));
             } else if (!atom && name(x, "", "image")) {
-                otherArt = first(otherArt, imageAttributes(x,b), rssImage(x, b));
+                otherArt = first(otherArt, imageAttributes(x, b), rssImage(x, b));
             } else if ("images".equals(x.getName()) && podcastNamespace(x.getNamespace())) {
-                otherArt = first(otherArt, srcset(b,attr(x,"srcset")),imageAttributes(x,b));
-            } else if (name(x,MEDIA,"thumbnail")) {
-                otherArt = first(otherArt,imageAttributes(x,b));
+                otherArt = first(otherArt, srcset(b, attr(x, "srcset")), imageAttributes(x, b));
+            } else if (name(x, MEDIA, "thumbnail")) {
+                otherArt = first(otherArt, imageAttributes(x, b));
             } else if (atom && (name(x, ATOM, "logo") || name(x, ATOM, "icon"))) {
                 otherArt = first(otherArt, resolve(b, body(x)));
             } else if (name(x, ns, atom ? "entry" : "item")) {
@@ -153,10 +227,20 @@ public final class Feed {
         for (Draft d : drafts) {
             String id = stableId(d.guid, d.audio);
             if (!unique.containsKey(id)) {
-                unique.put(id, new Episode(id, first(d.title, "Untitled episode"),
-                        first(d.content, d.description, d.summary),
-                        first(d.itunesArt, d.art, art), d.audio, d.chapters, first(d.date, d.updated),
-                        d.durationMs, d.length, orderedChapters(d.inline), distinctArt(d.itunesArt,d.art,art)));
+                unique.put(
+                        id,
+                        new Episode(
+                                id,
+                                first(d.title, "Untitled episode"),
+                                first(d.content, d.description, d.summary),
+                                first(d.itunesArt, d.art, art),
+                                d.audio,
+                                d.chapters,
+                                first(d.date, d.updated),
+                                d.durationMs,
+                                d.length,
+                                orderedChapters(d.inline),
+                                distinctArt(d.itunesArt, d.art, art)));
             }
         }
         return new Feed(first(title, "Podcast"), art, new ArrayList<>(unique.values()));
@@ -165,15 +249,18 @@ public final class Feed {
     private static String rssImage(XmlPullParser x, String base) throws Exception {
         int depth = x.getDepth();
         String result = "";
-        StringBuilder text=new StringBuilder();
+        StringBuilder text = new StringBuilder();
         int e;
-        while ((e=next(x)) != XmlPullParser.END_DOCUMENT && !end(x, depth)) {
+        while ((e = next(x)) != XmlPullParser.END_DOCUMENT && !end(x, depth)) {
             if (child(x, depth) && name(x, "", "url")) {
                 String b = withBase(base, x);
                 result = first(result, resolve(b, body(x)));
-            } else if((e==XmlPullParser.TEXT||e==XmlPullParser.CDSECT)&&x.getDepth()==depth&&x.getText()!=null&&text.length()<16000)text.append(x.getText());
+            } else if ((e == XmlPullParser.TEXT || e == XmlPullParser.CDSECT)
+                    && x.getDepth() == depth
+                    && x.getText() != null
+                    && text.length() < 16000) text.append(x.getText());
         }
-        return first(result,resolve(base,text.toString()));
+        return first(result, resolve(base, text.toString()));
     }
 
     private static final class Draft {
@@ -188,8 +275,10 @@ public final class Feed {
             String mime = type.toLowerCase(Locale.ROOT);
             if ((!medium.isEmpty() && !"audio".equalsIgnoreCase(medium))
                     || (mime.startsWith("image/") || mime.startsWith("video/"))) return;
-            boolean typedAudio = mime.startsWith("audio/") || mime.startsWith("application/ogg")
-                    || "audio".equalsIgnoreCase(medium);
+            boolean typedAudio =
+                    mime.startsWith("audio/")
+                            || mime.startsWith("application/ogg")
+                            || "audio".equalsIgnoreCase(medium);
             final int rank = priority + (typedAudio ? 10 : 0);
             if (rank > audioRank) {
                 audioRank = rank;
@@ -211,11 +300,11 @@ public final class Feed {
             } else if (name(x, ns, atom ? "id" : "guid")) {
                 d.guid = first(d.guid, body(x));
             } else if (name(x, ns, "description")) {
-                d.description = first(d.description, notesBody(x,b));
+                d.description = first(d.description, notesBody(x, b));
             } else if (name(x, CONTENT, "encoded") || (atom && name(x, ATOM, "content"))) {
-                d.content = first(d.content, notesBody(x,b));
+                d.content = first(d.content, notesBody(x, b));
             } else if (isItunes(x, "summary") || (atom && name(x, ATOM, "summary"))) {
-                d.summary = first(d.summary, notesBody(x,b));
+                d.summary = first(d.summary, notesBody(x, b));
             } else if (name(x, ns, atom ? "published" : "pubDate")) {
                 d.date = first(d.date, body(x));
             } else if (atom && name(x, ATOM, "updated")) {
@@ -223,21 +312,21 @@ public final class Feed {
             } else if (isItunes(x, "duration")) {
                 d.durationMs = timestamp(body(x));
             } else if (isItunes(x, "image")) {
-                d.itunesArt = first(d.itunesArt, imageAttributes(x,b), resolve(b,body(x)));
+                d.itunesArt = first(d.itunesArt, imageAttributes(x, b), resolve(b, body(x)));
             } else if ("images".equals(x.getName()) && podcastNamespace(x.getNamespace())) {
-                d.art = first(d.art, srcset(b,attr(x,"srcset")),imageAttributes(x,b));
+                d.art = first(d.art, srcset(b, attr(x, "srcset")), imageAttributes(x, b));
             } else if (name(x, MEDIA, "thumbnail")) {
-                d.art = first(d.art, imageAttributes(x,b));
+                d.art = first(d.art, imageAttributes(x, b));
             } else if (name(x, "", "image")) {
-                d.art = first(d.art, imageAttributes(x,b), rssImage(x, b));
+                d.art = first(d.art, imageAttributes(x, b), rssImage(x, b));
             } else if (name(x, "", "enclosure")) {
                 d.enclosure(resolve(b, attr(x, "url")), attr(x, "type"), "", attr(x, "length"), 4);
             } else if (atom && name(x, ATOM, "link") && "enclosure".equals(attr(x, "rel"))) {
                 d.enclosure(resolve(b, attr(x, "href")), attr(x, "type"), "", attr(x, "length"), 4);
             } else if (name(x, MEDIA, "content")) {
-                mediaContent(x,b,d);
+                mediaContent(x, b, d);
             } else if (name(x, MEDIA, "group")) {
-                mediaGroup(x,b,d,0);
+                mediaGroup(x, b, d, 0);
             } else if ("chapters".equals(x.getName()) && podcastNamespace(x.getNamespace())) {
                 d.chapters = first(d.chapters, resolve(b, attr(x, "url")));
             } else if (name(x, PSC, "chapters")) {
@@ -247,51 +336,59 @@ public final class Feed {
         return d;
     }
 
-    private static void mediaContent(XmlPullParser x,String base,Draft d) {
-        String type=attr(x,"type"), medium=attr(x,"medium");
-        if(type.toLowerCase(Locale.ROOT).startsWith("image/")||"image".equalsIgnoreCase(medium)) {
-            d.art=first(d.art,imageAttributes(x,base));
+    private static void mediaContent(XmlPullParser x, String base, Draft d) {
+        String type = attr(x, "type"), medium = attr(x, "medium");
+        if (type.toLowerCase(Locale.ROOT).startsWith("image/")
+                || "image".equalsIgnoreCase(medium)) {
+            d.art = first(d.art, imageAttributes(x, base));
         } else {
-            d.enclosure(resolve(base,attr(x,"url")),type,medium,attr(x,"fileSize"),1);
+            d.enclosure(resolve(base, attr(x, "url")), type, medium, attr(x, "fileSize"), 1);
         }
     }
 
-    private static void mediaGroup(XmlPullParser x,String base,Draft d,int nesting) throws Exception {
-        int depth=x.getDepth();
-        while(next(x)!=XmlPullParser.END_DOCUMENT&&!end(x,depth)) {
-            if(!child(x,depth)) continue;
-            String b=withBase(base,x);
-            if(name(x,MEDIA,"thumbnail"))d.art=first(d.art,imageAttributes(x,b));
-            else if(name(x,MEDIA,"content"))mediaContent(x,b,d);
-            else if(nesting<6&&name(x,MEDIA,"group"))mediaGroup(x,b,d,nesting+1);
+    private static void mediaGroup(XmlPullParser x, String base, Draft d, int nesting)
+            throws Exception {
+        int depth = x.getDepth();
+        while (next(x) != XmlPullParser.END_DOCUMENT && !end(x, depth)) {
+            if (!child(x, depth)) continue;
+            String b = withBase(base, x);
+            if (name(x, MEDIA, "thumbnail")) d.art = first(d.art, imageAttributes(x, b));
+            else if (name(x, MEDIA, "content")) mediaContent(x, b, d);
+            else if (nesting < 6 && name(x, MEDIA, "group")) mediaGroup(x, b, d, nesting + 1);
         }
     }
 
-    private static String imageAttributes(XmlPullParser x,String base) {
-        return resolve(base,first(attr(x,"href"),attr(x,"url"),attr(x,"src")));
+    private static String imageAttributes(XmlPullParser x, String base) {
+        return resolve(base, first(attr(x, "href"), attr(x, "url"), attr(x, "src")));
     }
 
     private static List<String> distinctArt(String... urls) {
-        java.util.LinkedHashSet<String> result=new java.util.LinkedHashSet<>();
-        for(String url:urls)if(url!=null&&!url.isEmpty())result.add(url);
+        java.util.LinkedHashSet<String> result = new java.util.LinkedHashSet<>();
+        for (String url : urls) if (url != null && !url.isEmpty()) result.add(url);
         return new ArrayList<>(result);
     }
 
-    private static String srcset(String base,String srcset) {
-        String best="", fallback="";
-        long distance=Long.MAX_VALUE;
+    private static String srcset(String base, String srcset) {
+        String best = "", fallback = "";
+        long distance = Long.MAX_VALUE;
         // The Podcast Namespace format uses an image URL followed by a width descriptor.
-        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\S+?)\\s+(\\d{1,7})w\\s*(?:,|$)").matcher(srcset);
-        while(m.find()) {
-            String url=resolve(base,m.group(1).replaceFirst("^,",""));
-            if(url.isEmpty())continue;
-            int width=Integer.parseInt(m.group(2));
-            if(width<=0)continue;
-            long score=Math.abs(width-720L);
-            if(score<distance){best=url;distance=score;}
+        java.util.regex.Matcher m =
+                java.util.regex.Pattern.compile("(\\S+?)\\s+(\\d{1,7})w\\s*(?:,|$)")
+                        .matcher(srcset);
+        while (m.find()) {
+            String url = resolve(base, m.group(1).replaceFirst("^,", ""));
+            if (url.isEmpty()) continue;
+            int width = Integer.parseInt(m.group(2));
+            if (width <= 0) continue;
+            long score = Math.abs(width - 720L);
+            if (score < distance) {
+                best = url;
+                distance = score;
+            }
         }
-        if(best.isEmpty()&&!srcset.isEmpty()&&!srcset.contains(" "))fallback=resolve(base,srcset);
-        return first(best,fallback);
+        if (best.isEmpty() && !srcset.isEmpty() && !srcset.contains(" "))
+            fallback = resolve(base, srcset);
+        return first(best, fallback);
     }
 
     public static List<Chapter> parseChapters(InputStream input, String contentType, String baseUrl)
@@ -311,8 +408,12 @@ public final class Feed {
                 if (o == null || o.optBoolean("hidden", false)) continue;
                 long ms = secondsMs(o.optDouble("startTime", -1));
                 if (ms < 0) continue;
-                chapters.add(new Chapter(ms, first(jsonString(o, "title"), "Chapter " + (i + 1)),
-                        resolve(baseUrl, jsonString(o, "img")), resolve(baseUrl, jsonString(o, "url"))));
+                chapters.add(
+                        new Chapter(
+                                ms,
+                                first(jsonString(o, "title"), "Chapter " + (i + 1)),
+                                resolve(baseUrl, jsonString(o, "img")),
+                                resolve(baseUrl, jsonString(o, "url"))));
             }
             return orderedChapters(chapters);
         }
@@ -326,7 +427,9 @@ public final class Feed {
                 }
                 List<Chapter> chapters = new ArrayList<>();
                 readChapterXml(x, withBase(baseUrl, x), chapters);
-                while (next(x) != XmlPullParser.END_DOCUMENT) { /* Validate the rest. */ }
+                while (next(x) != XmlPullParser.END_DOCUMENT) {
+                    /* Validate the rest. */
+                }
                 return orderedChapters(chapters);
             }
         }
@@ -352,8 +455,11 @@ public final class Feed {
             throw new IOException("Couldn’t read the file. The limit is 4 MB.", e);
         }
         try {
-            String json = StandardCharsets.UTF_8.newDecoder()
-                    .decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+            String json =
+                    StandardCharsets.UTF_8
+                            .newDecoder()
+                            .decode(java.nio.ByteBuffer.wrap(bytes))
+                            .toString();
             if (json.startsWith("\uFEFF")) json = json.substring(1);
             checkImportDepth(json);
             org.json.JSONTokener tokener = new org.json.JSONTokener(json);
@@ -370,10 +476,15 @@ public final class Feed {
                 JSONObject entry = entries.getJSONObject(i);
                 Object start = entry.opt("startTime");
                 long ms = start instanceof Number ? secondsMs(((Number) start).doubleValue()) : -1;
-                if (ms < 0) throw new IOException("Chapter " + (i + 1) + " has an invalid start time.");
+                if (ms < 0)
+                    throw new IOException("Chapter " + (i + 1) + " has an invalid start time.");
                 if (Boolean.FALSE.equals(entry.opt("toc"))) continue;
-                chapters.add(new Chapter(ms, first(jsonString(entry, "title"), "Chapter " + (i + 1)),
-                        resolve("", jsonString(entry, "img")), resolve("", jsonString(entry, "url"))));
+                chapters.add(
+                        new Chapter(
+                                ms,
+                                first(jsonString(entry, "title"), "Chapter " + (i + 1)),
+                                resolve("", jsonString(entry, "img")),
+                                resolve("", jsonString(entry, "url"))));
             }
             if (chapters.isEmpty()) throw new IOException("The file has no visible chapters.");
             return new ImportedChapters(bytes, orderedChapters(chapters));
@@ -421,8 +532,12 @@ public final class Feed {
             if (ms < 0) continue;
             if (out.size() >= 10000) throw new IOException("Too many chapters");
             String b = withBase(base, x);
-            out.add(new Chapter(ms, first(attr(x, "title"), "Chapter " + (out.size() + 1)),
-                    resolve(b, attr(x, "image")), resolve(b, attr(x, "href"))));
+            out.add(
+                    new Chapter(
+                            ms,
+                            first(attr(x, "title"), "Chapter " + (out.size() + 1)),
+                            resolve(b, attr(x, "image")),
+                            resolve(b, attr(x, "href"))));
         }
     }
 
@@ -446,7 +561,8 @@ public final class Feed {
 
     private static int next(XmlPullParser x) throws Exception {
         int type = x.nextToken();
-        if (type == XmlPullParser.DOCDECL) throw new IOException("XML document types are not supported");
+        if (type == XmlPullParser.DOCDECL)
+            throw new IOException("XML document types are not supported");
         if (type == XmlPullParser.START_TAG && x.getDepth() > 100)
             throw new IOException("Podcast XML is too deeply nested");
         return type;
@@ -457,15 +573,17 @@ public final class Feed {
     }
 
     private static boolean isItunes(XmlPullParser x, String local) {
-        return local.equals(x.getName()) && (ITUNES.equals(x.getNamespace())
-                || ITUNES.replace("http:", "https:").equals(x.getNamespace()));
+        return local.equals(x.getName())
+                && (ITUNES.equals(x.getNamespace())
+                        || ITUNES.replace("http:", "https:").equals(x.getNamespace()));
     }
 
     private static boolean podcastNamespace(String ns) {
         return "https://podcastindex.org/namespace/1.0".equals(ns)
                 || "https://podcastindex.org/namespace/1.0/".equals(ns)
                 || "http://podcastindex.org/namespace/1.0".equals(ns)
-                || "https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md".equals(ns);
+                || "https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/1.0.md"
+                        .equals(ns);
     }
 
     private static boolean child(XmlPullParser x, int depth) throws Exception {
@@ -481,11 +599,14 @@ public final class Feed {
         StringBuilder text = new StringBuilder();
         int e;
         while ((e = next(x)) != XmlPullParser.END_DOCUMENT && !end(x, depth)) {
-            if (e == XmlPullParser.TEXT || e == XmlPullParser.CDSECT
-                    || e == XmlPullParser.ENTITY_REF || e == XmlPullParser.IGNORABLE_WHITESPACE) {
+            if (e == XmlPullParser.TEXT
+                    || e == XmlPullParser.CDSECT
+                    || e == XmlPullParser.ENTITY_REF
+                    || e == XmlPullParser.IGNORABLE_WHITESPACE) {
                 String value = x.getText();
                 if (value != null) text.append(value);
-                if (text.length() > 2 * 1024 * 1024) throw new IOException("Podcast field is too long");
+                if (text.length() > 2 * 1024 * 1024)
+                    throw new IOException("Podcast field is too long");
             } else if (e == XmlPullParser.END_TAG && "p".equalsIgnoreCase(x.getName())) {
                 text.append('\n');
             } else if (e == XmlPullParser.START_TAG && "br".equalsIgnoreCase(x.getName())) {
@@ -495,38 +616,63 @@ public final class Feed {
         return text.toString().trim();
     }
 
-    private static String notesBody(XmlPullParser x,String base) throws Exception {
-        int depth=x.getDepth();
-        StringBuilder plain=new StringBuilder(), rich=new StringBuilder();
-        boolean nested=false;
+    private static String notesBody(XmlPullParser x, String base) throws Exception {
+        int depth = x.getDepth();
+        StringBuilder plain = new StringBuilder(), rich = new StringBuilder();
+        boolean nested = false;
         int e;
-        while((e=next(x))!=XmlPullParser.END_DOCUMENT&&!end(x,depth)) {
-            if(e==XmlPullParser.TEXT||e==XmlPullParser.CDSECT||e==XmlPullParser.ENTITY_REF||e==XmlPullParser.IGNORABLE_WHITESPACE) {
-                String text=x.getText();
-                if(text!=null){plain.append(text);rich.append(htmlEscape(text));}
-            } else if(e==XmlPullParser.START_TAG) {
-                nested=true;
-                String name=x.getName().toLowerCase(Locale.ROOT);
-                if("a".equals(name)){
-                    String url=resolve(withBase(base,x),attr(x,"href"));
-                    if(!url.isEmpty())rich.append("<a href=").append((char)34).append(htmlEscape(url)).append((char)34).append('>');
-                }else if("br".equals(name))rich.append("<br>");
-                else if(simpleNoteTag(name))rich.append('<').append(name).append('>');
-            } else if(e==XmlPullParser.END_TAG) {
-                String name=x.getName().toLowerCase(Locale.ROOT);
-                if("a".equals(name)||simpleNoteTag(name))rich.append("</").append(name).append('>');
+        while ((e = next(x)) != XmlPullParser.END_DOCUMENT && !end(x, depth)) {
+            if (e == XmlPullParser.TEXT
+                    || e == XmlPullParser.CDSECT
+                    || e == XmlPullParser.ENTITY_REF
+                    || e == XmlPullParser.IGNORABLE_WHITESPACE) {
+                String text = x.getText();
+                if (text != null) {
+                    plain.append(text);
+                    rich.append(htmlEscape(text));
+                }
+            } else if (e == XmlPullParser.START_TAG) {
+                nested = true;
+                String name = x.getName().toLowerCase(Locale.ROOT);
+                if ("a".equals(name)) {
+                    String url = resolve(withBase(base, x), attr(x, "href"));
+                    if (!url.isEmpty())
+                        rich.append("<a href=")
+                                .append((char) 34)
+                                .append(htmlEscape(url))
+                                .append((char) 34)
+                                .append('>');
+                } else if ("br".equals(name)) rich.append("<br>");
+                else if (simpleNoteTag(name)) rich.append('<').append(name).append('>');
+            } else if (e == XmlPullParser.END_TAG) {
+                String name = x.getName().toLowerCase(Locale.ROOT);
+                if ("a".equals(name) || simpleNoteTag(name))
+                    rich.append("</").append(name).append('>');
             }
-            if(plain.length()>2*1024*1024||rich.length()>6*1024*1024)throw new IOException("Podcast field is too long");
+            if (plain.length() > 2 * 1024 * 1024 || rich.length() > 6 * 1024 * 1024)
+                throw new IOException("Podcast field is too long");
         }
         // RSS descriptions are usually CDATA or escaped HTML; Atom can contain actual XHTML.
-        return (nested?rich:plain).toString().trim();
+        return (nested ? rich : plain).toString().trim();
     }
-    private static boolean simpleNoteTag(String name){
-        return "p".equals(name)||"b".equals(name)||"strong".equals(name)||"i".equals(name)||"em".equals(name)
-            ||"li".equals(name)||"ul".equals(name)||"ol".equals(name)||"blockquote".equals(name);
+
+    private static boolean simpleNoteTag(String name) {
+        return "p".equals(name)
+                || "b".equals(name)
+                || "strong".equals(name)
+                || "i".equals(name)
+                || "em".equals(name)
+                || "li".equals(name)
+                || "ul".equals(name)
+                || "ol".equals(name)
+                || "blockquote".equals(name);
     }
-    private static String htmlEscape(String value){
-        return value.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace(String.valueOf((char)34),"&quot;");
+
+    private static String htmlEscape(String value) {
+        return value.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace(String.valueOf((char) 34), "&quot;");
     }
 
     private static String attr(XmlPullParser x, String name) {
@@ -535,7 +681,8 @@ public final class Feed {
     }
 
     private static String withBase(String base, XmlPullParser x) {
-        return first(resolve(base, x.getAttributeValue("http://www.w3.org/XML/1998/namespace", "base")),
+        return first(
+                resolve(base, x.getAttributeValue("http://www.w3.org/XML/1998/namespace", "base")),
                 base);
     }
 
@@ -544,8 +691,10 @@ public final class Feed {
         try {
             URI uri = URI.create(s.trim().replace(" ", "%20"));
             if (!uri.isAbsolute()) uri = URI.create(base).resolve(uri);
-            if (uri.getHost() != null && uri.getRawUserInfo() == null
-                    && ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme()))) {
+            if (uri.getHost() != null
+                    && uri.getRawUserInfo() == null
+                    && ("https".equalsIgnoreCase(uri.getScheme())
+                            || "http".equalsIgnoreCase(uri.getScheme()))) {
                 return uri.toASCIIString();
             }
         } catch (IllegalArgumentException | NullPointerException ignored) {
@@ -587,17 +736,8 @@ public final class Feed {
         }
     }
 
-    private static String stableId(String guid, String audio) throws Exception {
-        byte[] data = (guid.isEmpty() ? "audio:" + audio : "guid:" + guid)
-                .getBytes(StandardCharsets.UTF_8);
-        byte[] digest = MessageDigest.getInstance("SHA-256").digest(data);
-        char[] result = new char[digest.length * 2];
-        String hex = "0123456789abcdef";
-        for (int i = 0; i < digest.length; i++) {
-            result[i * 2] = hex.charAt((digest[i] >> 4) & 15);
-            result[i * 2 + 1] = hex.charAt(digest[i] & 15);
-        }
-        return new String(result);
+    private static String stableId(String guid, String audio) {
+        return StableIds.hash(guid.isEmpty() ? "audio:" + audio : "guid:" + guid);
     }
 
     private static String first(String... values) {
@@ -626,20 +766,23 @@ public final class Feed {
             left = limit;
         }
 
-        @Override public int read() throws IOException {
+        @Override
+        public int read() throws IOException {
             int value = in.read();
             if (value != -1 && left-- <= 0) throw new IOException("Podcast response is too large");
             return value;
         }
 
-        @Override public int read(byte[] b, int off, int len) throws IOException {
+        @Override
+        public int read(byte[] b, int off, int len) throws IOException {
             int result = in.read(b, off, (int) Math.min(len, left + 1));
             if (result > left) throw new IOException("Podcast response is too large");
             if (result > 0) left -= result;
             return result;
         }
 
-        @Override public long skip(long n) throws IOException {
+        @Override
+        public long skip(long n) throws IOException {
             if (n <= 0) return 0;
             long skipped = in.skip(Math.min(n, left + 1));
             if (skipped > left) throw new IOException("Podcast response is too large");
@@ -647,7 +790,8 @@ public final class Feed {
             return skipped;
         }
 
-        @Override public boolean markSupported() {
+        @Override
+        public boolean markSupported() {
             return false;
         }
     }

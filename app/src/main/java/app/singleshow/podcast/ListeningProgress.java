@@ -16,8 +16,8 @@ final class ListeningProgress {
 
     static float fraction(long position, long duration, long elapsed, float speed) {
         if (duration <= 0) return 0f;
-        double advance = Float.isFinite(speed) && speed > 0
-                ? Math.max(0, elapsed) * (double) speed : 0;
+        double advance =
+                Float.isFinite(speed) && speed > 0 ? Math.max(0, elapsed) * (double) speed : 0;
         return (float) Math.max(0, Math.min(1, (Math.max(0, position) + advance) / duration));
     }
 }

@@ -1,18 +1,20 @@
 package app.singleshow.podcast;
 
-import org.junit.Test;
-
 import static org.junit.Assert.assertEquals;
 
+import org.junit.Test;
+
 public class CarPlaybackSpeedTest {
-    @Test public void presetsAdvanceAndWrap() {
+    @Test
+    public void presetsAdvanceAndWrap() {
         assertEquals(1f, CarPlaybackSpeed.next(.75f), 0f);
         assertEquals(1.25f, CarPlaybackSpeed.next(1.1f), 0f);
         assertEquals(1.75f, CarPlaybackSpeed.next(1.5f), 0f);
         assertEquals(.75f, CarPlaybackSpeed.next(2f), 0f);
     }
 
-    @Test public void iconAndLabelCoverPhoneSpeedSteps() {
+    @Test
+    public void iconAndLabelCoverPhoneSpeedSteps() {
         assertEquals(0, CarPlaybackSpeed.iconIndex(.5f));
         assertEquals(12, CarPlaybackSpeed.iconIndex(1.1f));
         assertEquals(13, CarPlaybackSpeed.iconIndex(1.15f));

@@ -1,5 +1,11 @@
 # Changes
 
+## 1.5.6
+
+- Release the memory used by a decoded thumbnail if Ramble cannot create its cache file.
+- Separate the phone screens, Android Auto browsing, downloads, chapters and artwork caching into smaller components.
+- Add regression tests for Android Auto page order, episode IDs and URL handling. Run the feed, artwork and ID3 fixtures with the standard unit tests.
+
 ## 1.5.5
 
 - Show the oldest unplayed episodes first in Android Auto, with an option to reverse the order.

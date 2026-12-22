@@ -25,7 +25,8 @@ import java.util.Objects;
 final class AutomaticBackup {
     static final int JOB_ID = 43;
     private static final String FILE = "target", DAYS = "days", LAST = "last", FAILED = "failed";
-    private static final int MODES = Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
+    private static final int MODES =
+            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION;
     private static final Object WRITE_LOCK = new Object();
     private final Context app;
     private final ContentResolver resolver;
@@ -42,15 +43,24 @@ final class AutomaticBackup {
         return value == null ? null : Uri.parse(value);
     }
 
-    int days() { return preferences.getInt(DAYS, 0); }
-    long lastBackup() { return preferences.getLong(LAST, 0); }
-    boolean failed() { return preferences.getBoolean(FAILED, false); }
+    int days() {
+        return preferences.getInt(DAYS, 0);
+    }
+
+    long lastBackup() {
+        return preferences.getLong(LAST, 0);
+    }
+
+    boolean failed() {
+        return preferences.getBoolean(FAILED, false);
+    }
 
     static boolean isDrive(Uri uri) {
         if (uri == null) return false;
         String authority = uri.getAuthority();
-        return authority != null && (authority.equals("com.google.android.apps.docs")
-                || authority.startsWith("com.google.android.apps.docs."));
+        return authority != null
+                && (authority.equals("com.google.android.apps.docs")
+                        || authority.startsWith("com.google.android.apps.docs."));
     }
 
     private static boolean isLocalDocument(Uri uri) {
@@ -61,7 +71,9 @@ final class AutomaticBackup {
     boolean hasGrant(Uri uri) {
         if (uri == null) return false;
         for (UriPermission permission : resolver.getPersistedUriPermissions()) {
-            if (uri.equals(permission.getUri()) && permission.isReadPermission() && permission.isWritePermission()) return true;
+            if (uri.equals(permission.getUri())
+                    && permission.isReadPermission()
+                    && permission.isWritePermission()) return true;
         }
         return false;
     }
@@ -69,7 +81,8 @@ final class AutomaticBackup {
     // Returns false if Android only gave this provider a one-time grant. The initial backup
     // is still usable in that case, but it is never registered for unattended writes.
     boolean select(Uri uri, Store store) throws IOException {
-        if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) throw new IOException("Invalid backup file");
+        if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme()))
+            throw new IOException("Invalid backup file");
         synchronized (WRITE_LOCK) {
             Uri previous = target();
             boolean retain;
@@ -86,8 +99,12 @@ final class AutomaticBackup {
                 throw failure;
             }
             if (!retain) return false;
-            preferences.edit().putString(FILE, uri.toString()).putLong(LAST, System.currentTimeMillis())
-                    .putBoolean(FAILED, false).apply();
+            preferences
+                    .edit()
+                    .putString(FILE, uri.toString())
+                    .putLong(LAST, System.currentTimeMillis())
+                    .putBoolean(FAILED, false)
+                    .apply();
             if (previous != null && !previous.equals(uri)) release(previous);
             return true;
         }
@@ -102,7 +119,11 @@ final class AutomaticBackup {
                 if (!hasGrant(uri)) throw new IOException("Backup file access expired");
                 write(uri, store, cancellation, true);
                 if (Objects.equals(uri, target()))
-                    preferences.edit().putLong(LAST, System.currentTimeMillis()).putBoolean(FAILED, false).apply();
+                    preferences
+                            .edit()
+                            .putLong(LAST, System.currentTimeMillis())
+                            .putBoolean(FAILED, false)
+                            .apply();
             } catch (OperationCanceledException ignored) {
                 throw ignored;
             } catch (IOException | RuntimeException failure) {
@@ -113,7 +134,8 @@ final class AutomaticBackup {
         }
     }
 
-    private void write(Uri uri, Store store, CancellationSignal cancellation, boolean verify) throws IOException {
+    private void write(Uri uri, Store store, CancellationSignal cancellation, boolean verify)
+            throws IOException {
         byte[] backup = store.exportBackup();
         cancellation.throwIfCanceled();
         // Keep a complete copy on-device even if the provider truncates a remote document
@@ -128,30 +150,35 @@ final class AutomaticBackup {
             throw failure;
         }
         cancellation.throwIfCanceled();
-        AssetFileDescriptor asset = resolver.openAssetFileDescriptor(uri, "wt", cancellation);
-        if (asset == null) throw new IOException("Backup output unavailable");
-        try (AssetFileDescriptor descriptor = asset; OutputStream output = descriptor.createOutputStream()) {
-            output.write(backup);
+        try (AssetFileDescriptor descriptor =
+                resolver.openAssetFileDescriptor(uri, "wt", cancellation)) {
+            if (descriptor == null) throw new IOException("Backup output unavailable");
+            try (OutputStream output = descriptor.createOutputStream()) {
+                output.write(backup);
+            }
         }
         // A cloud provider may upload asynchronously after close and serve a stale revision.
         // Leave confirmation of cloud sync to the provider; verify local documents immediately.
         if (verify && isLocalDocument(uri)) {
             cancellation.throwIfCanceled();
             try (InputStream input = resolver.openInputStream(uri)) {
-                if (input == null || !BackupSchedule.matches(input, backup)) throw new IOException("Backup did not read back");
+                if (input == null || !BackupSchedule.matches(input, backup))
+                    throw new IOException("Backup did not read back");
             }
         }
     }
 
-    boolean hasRecovery() { return recovery().getBaseFile().isFile(); }
+    boolean hasRecovery() {
+        return recovery().getBaseFile().isFile();
+    }
 
     void exportRecovery(Uri uri) throws IOException {
         synchronized (WRITE_LOCK) {
             try (InputStream in = recovery().openRead();
-                 OutputStream out = resolver.openOutputStream(uri, "wt")) {
+                    OutputStream out = resolver.openOutputStream(uri, "wt")) {
                 if (out == null) throw new IOException("Backup output unavailable");
                 byte[] chunk = new byte[8192];
-                for (int n; (n = in.read(chunk)) != -1;) out.write(chunk, 0, n);
+                for (int n; (n = in.read(chunk)) != -1; ) out.write(chunk, 0, n);
             }
         }
     }
@@ -163,7 +190,9 @@ final class AutomaticBackup {
     private void release(Uri uri) {
         try {
             resolver.releasePersistableUriPermission(uri, MODES);
-        } catch (SecurityException ignored) { /* Already revoked. */ }
+        } catch (SecurityException ignored) {
+            /* Already revoked. */
+        }
     }
 
     boolean configure(int days) {
@@ -180,9 +209,15 @@ final class AutomaticBackup {
         JobInfo previous = scheduler.getPendingJob(JOB_ID);
         // Require an available network for external document providers, including Drive.
         int network = isLocalDocument(uri) ? JobInfo.NETWORK_TYPE_NONE : JobInfo.NETWORK_TYPE_ANY;
-        if (previous == null || previous.getIntervalMillis() != interval || previous.getNetworkType() != network) {
-            JobInfo job = new JobInfo.Builder(JOB_ID, new ComponentName(app, BackupJob.class))
-                    .setPersisted(true).setPeriodic(interval).setRequiredNetworkType(network).build();
+        if (previous == null
+                || previous.getIntervalMillis() != interval
+                || previous.getNetworkType() != network) {
+            JobInfo job =
+                    new JobInfo.Builder(JOB_ID, new ComponentName(app, BackupJob.class))
+                            .setPersisted(true)
+                            .setPeriodic(interval)
+                            .setRequiredNetworkType(network)
+                            .build();
             if (scheduler.schedule(job) != JobScheduler.RESULT_SUCCESS) return false;
         }
         preferences.edit().putInt(DAYS, days).apply();

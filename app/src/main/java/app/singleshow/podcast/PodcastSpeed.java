@@ -11,11 +11,17 @@ final class PodcastSpeed {
 
     private PodcastSpeed() {}
 
-    static String key(String subscriptionKey) { return "speed:" + subscriptionKey; }
+    static String key(String subscriptionKey) {
+        return "speed:" + subscriptionKey;
+    }
 
-    static boolean accepts(String key) { return LEGACY_KEY.equals(key) || KEY.matcher(key).matches(); }
+    static boolean accepts(String key) {
+        return LEGACY_KEY.equals(key) || KEY.matcher(key).matches();
+    }
 
-    static boolean valid(float speed) { return Float.isFinite(speed) && speed >= .5f && speed <= 3f; }
+    static boolean valid(float speed) {
+        return Float.isFinite(speed) && speed >= .5f && speed <= 3f;
+    }
 
     static Float read(Object value) {
         if (!(value instanceof Number)) return null;
@@ -23,7 +29,7 @@ final class PodcastSpeed {
         return valid(speed) ? speed : null;
     }
 
-    static float restored(Map<String,?> fields, String subscriptionKey) {
+    static float restored(Map<String, ?> fields, String subscriptionKey) {
         Float own = read(fields.get(key(subscriptionKey)));
         if (own != null) return own;
         Float legacy = read(fields.get(LEGACY_KEY));

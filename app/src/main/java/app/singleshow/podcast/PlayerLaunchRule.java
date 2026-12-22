@@ -28,6 +28,7 @@ final class PlayerLaunchRule {
     static boolean shouldOpen(int state, long position, boolean finished, boolean dismissed) {
         if (dismissed) return false;
         return state == PlaybackState.STATE_PLAYING
-                || (state == PlaybackState.STATE_PAUSED && ListeningProgress.inProgress(position, finished));
+                || (state == PlaybackState.STATE_PAUSED
+                        && ListeningProgress.inProgress(position, finished));
     }
 }

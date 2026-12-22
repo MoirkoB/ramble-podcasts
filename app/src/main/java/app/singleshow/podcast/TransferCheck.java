@@ -13,8 +13,11 @@ final class TransferCheck {
     static String digest(InputStream in, OutputStream out, long expected, BooleanSupplier active)
             throws IOException {
         final MessageDigest digest;
-        try { digest = MessageDigest.getInstance("SHA-256"); }
-        catch (NoSuchAlgorithmException missing) { throw new IllegalStateException(missing); }
+        try {
+            digest = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException missing) {
+            throw new IllegalStateException(missing);
+        }
         byte[] buffer = new byte[128 * 1024];
         long count = 0;
         while (true) {

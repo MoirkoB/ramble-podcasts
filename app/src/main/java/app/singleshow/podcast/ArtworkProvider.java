@@ -16,18 +16,27 @@ import java.util.List;
 public final class ArtworkProvider extends ContentProvider {
     static Uri uri(Context context, Feed.Episode episode) {
         if (episode != null && !episode.artwork.isEmpty()) {
-            return new Uri.Builder().scheme("content")
+            return new Uri.Builder()
+                    .scheme("content")
                     .authority(context.getPackageName() + ".artwork")
-                    .appendPath("episode").appendPath(episode.id).build();
+                    .appendPath("episode")
+                    .appendPath(episode.id)
+                    .build();
         }
         return fallbackIcon(context);
     }
 
-    static Uri showUri(Context context,Store.Subscription subscription) {
-        if(subscription!=null&&subscription.active&&!subscription.artwork.isEmpty()&&CarPodcastRoute.validKey(subscription.key)){
-            return new Uri.Builder().scheme("content")
-                    .authority(context.getPackageName()+".artwork")
-                    .appendPath("show").appendPath(subscription.key).build();
+    static Uri showUri(Context context, Store.Subscription subscription) {
+        if (subscription != null
+                && subscription.active
+                && !subscription.artwork.isEmpty()
+                && CarPodcastRoute.validKey(subscription.key)) {
+            return new Uri.Builder()
+                    .scheme("content")
+                    .authority(context.getPackageName() + ".artwork")
+                    .appendPath("show")
+                    .appendPath(subscription.key)
+                    .build();
         }
         return fallbackIcon(context);
     }
@@ -35,16 +44,28 @@ public final class ArtworkProvider extends ContentProvider {
     private static Uri fallbackIcon(Context context) {
         int icon = context.getApplicationInfo().icon;
         if (icon == 0) return null;
-        return new Uri.Builder().scheme("android.resource").authority(context.getPackageName())
-                .appendPath(Integer.toString(icon)).build();
+        return new Uri.Builder()
+                .scheme("android.resource")
+                .authority(context.getPackageName())
+                .appendPath(Integer.toString(icon))
+                .build();
     }
 
-    @Override public boolean onCreate() { return true; }
-    @Override public String getType(Uri uri) { return entryId(uri) != null ? "image/jpeg" : null; }
+    @Override
+    public boolean onCreate() {
+        return true;
+    }
 
-    @Override public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+    @Override
+    public String getType(Uri uri) {
+        return entryId(uri) != null ? "image/jpeg" : null;
+    }
+
+    @Override
+    public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
         Context context = getContext();
-        if (context == null || !CarClients.allows(context, getCallingPackage(), Binder.getCallingUid())) {
+        if (context == null
+                || !CarClients.allows(context, getCallingPackage(), Binder.getCallingUid())) {
             throw new SecurityException("Artwork is only available to media hosts");
         }
         String id = entryId(uri);
@@ -57,10 +78,12 @@ public final class ArtworkProvider extends ContentProvider {
                 file = store.artFile(store.activeShowArtwork(id));
             } else {
                 Feed.Episode episode = store.find(id);
-                if (episode == null || episode.artwork.isEmpty()) throw new FileNotFoundException("Artwork unavailable");
+                if (episode == null || episode.artwork.isEmpty())
+                    throw new FileNotFoundException("Artwork unavailable");
                 file = store.artworkFile(episode);
             }
-            if (file == null || !file.isFile()) throw new FileNotFoundException("Artwork unavailable");
+            if (file == null || !file.isFile())
+                throw new FileNotFoundException("Artwork unavailable");
             return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY);
         } catch (Exception exception) {
             throw new FileNotFoundException("Artwork unavailable");
@@ -70,9 +93,12 @@ public final class ArtworkProvider extends ContentProvider {
     }
 
     private String entryId(Uri uri) {
-        if (uri == null || getContext() == null || !("content".equals(uri.getScheme()))
+        if (uri == null
+                || getContext() == null
+                || !("content".equals(uri.getScheme()))
                 || !(getContext().getPackageName() + ".artwork").equals(uri.getAuthority())
-                || uri.getQuery() != null || uri.getFragment() != null) return null;
+                || uri.getQuery() != null
+                || uri.getFragment() != null) return null;
         List<String> parts = uri.getPathSegments();
         if (parts.size() != 2) return null;
         String id = parts.get(1);
@@ -81,8 +107,24 @@ public final class ArtworkProvider extends ContentProvider {
         return id.length() <= 100 && id.matches("[a-zA-Z0-9:_-]+") ? id : null;
     }
 
-    @Override public Cursor query(Uri uri, String[] projection, String selection, String[] args, String order) { return null; }
-    @Override public Uri insert(Uri uri, ContentValues values) { throw new UnsupportedOperationException(); }
-    @Override public int update(Uri uri, ContentValues values, String selection, String[] args) { throw new UnsupportedOperationException(); }
-    @Override public int delete(Uri uri, String selection, String[] args) { throw new UnsupportedOperationException(); }
+    @Override
+    public Cursor query(
+            Uri uri, String[] projection, String selection, String[] args, String order) {
+        return null;
+    }
+
+    @Override
+    public Uri insert(Uri uri, ContentValues values) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int update(Uri uri, ContentValues values, String selection, String[] args) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public int delete(Uri uri, String selection, String[] args) {
+        throw new UnsupportedOperationException();
+    }
 }

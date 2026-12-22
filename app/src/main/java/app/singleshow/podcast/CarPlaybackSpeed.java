@@ -22,8 +22,13 @@ final class CarPlaybackSpeed {
     static String label(float speed) {
         int value = displayHundredths(speed);
         int decimal = value % 100;
-        String suffix = decimal == 0 ? "" : "." + (decimal % 10 == 0
-                ? Integer.toString(decimal / 10) : (decimal < 10 ? "0" : "") + decimal);
+        String suffix =
+                decimal == 0
+                        ? ""
+                        : "."
+                                + (decimal % 10 == 0
+                                        ? Integer.toString(decimal / 10)
+                                        : (decimal < 10 ? "0" : "") + decimal);
         return (value / 100) + suffix + "×";
     }
 

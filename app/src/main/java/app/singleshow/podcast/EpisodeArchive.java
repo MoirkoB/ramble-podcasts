@@ -33,22 +33,27 @@ final class EpisodeArchive {
 
     static String encode(Feed.Episode episode) {
         try {
-            JSONObject record = new JSONObject()
-                    .put("id", episode.id)
-                    .put("originalId", episode.originalId)
-                    .put("title", episode.title)
-                    .put("description", episode.description)
-                    .put("artwork", episode.artwork)
-                    .put("artworkUrls", new JSONArray(episode.artworkUrls))
-                    .put("audio", episode.audio)
-                    .put("chapters", episode.chapters)
-                    .put("date", episode.date)
-                    .put("duration", episode.durationMs)
-                    .put("size", episode.lengthBytes);
+            JSONObject record =
+                    new JSONObject()
+                            .put("id", episode.id)
+                            .put("originalId", episode.originalId)
+                            .put("title", episode.title)
+                            .put("description", episode.description)
+                            .put("artwork", episode.artwork)
+                            .put("artworkUrls", new JSONArray(episode.artworkUrls))
+                            .put("audio", episode.audio)
+                            .put("chapters", episode.chapters)
+                            .put("date", episode.date)
+                            .put("duration", episode.durationMs)
+                            .put("size", episode.lengthBytes);
             JSONArray embedded = new JSONArray();
             for (Feed.Chapter chapter : episode.embeddedChapters) {
-                embedded.put(new JSONObject().put("time", chapter.startMs).put("title", chapter.title)
-                        .put("artwork", chapter.artwork).put("url", chapter.url));
+                embedded.put(
+                        new JSONObject()
+                                .put("time", chapter.startMs)
+                                .put("title", chapter.title)
+                                .put("artwork", chapter.artwork)
+                                .put("url", chapter.url));
             }
             return record.put("embedded", embedded).toString();
         } catch (JSONException e) {
@@ -63,8 +68,12 @@ final class EpisodeArchive {
         if (entries != null) {
             for (int i = 0; i < entries.length(); i++) {
                 JSONObject chapter = entries.getJSONObject(i);
-                embedded.add(new Feed.Chapter(chapter.getLong("time"), chapter.getString("title"),
-                        chapter.optString("artwork"), chapter.optString("url")));
+                embedded.add(
+                        new Feed.Chapter(
+                                chapter.getLong("time"),
+                                chapter.getString("title"),
+                                chapter.optString("artwork"),
+                                chapter.optString("url")));
             }
         }
         String artwork = record.optString("artwork");
@@ -79,8 +88,18 @@ final class EpisodeArchive {
         if (artworkUrls.isEmpty() && !artwork.isEmpty()) artworkUrls.add(artwork);
         String originalId = record.optString("originalId", episodeId);
         if (originalId.isEmpty()) originalId = episodeId;
-        return new Feed.Episode(episodeId, record.getString("title"), record.optString("description"),
-                artwork, record.optString("audio"), record.optString("chapters"), record.optString("date"),
-                record.optLong("duration", -1), record.optLong("size", -1), embedded, artworkUrls, originalId);
+        return new Feed.Episode(
+                episodeId,
+                record.getString("title"),
+                record.optString("description"),
+                artwork,
+                record.optString("audio"),
+                record.optString("chapters"),
+                record.optString("date"),
+                record.optLong("duration", -1),
+                record.optLong("size", -1),
+                embedded,
+                artworkUrls,
+                originalId);
     }
 }

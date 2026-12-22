@@ -8,21 +8,29 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class EpisodePullDownTest {
-    @Test fun listGetsFirstUseAndFlingCannotStartCollapse() = runBlocking {
+    @Test
+    fun listGetsFirstUseAndFlingCannotStartCollapse() = runBlocking {
         val player = PlayerExpansionState("episode")
         val pull = EpisodePullDown(player, { 900f }, { 1f }) { _, _ -> fail("Should not settle") }
         val touch = NestedScrollSource.UserInput
         assertEquals(Offset.Zero, pull.onPreScroll(Offset(0f, 60f), touch))
         assertEquals(Offset.Zero, pull.onPostScroll(Offset(0f, 60f), Offset.Zero, touch))
-        assertEquals(Offset.Zero, pull.onPostScroll(Offset.Zero, Offset(0f, 100f), NestedScrollSource.SideEffect))
+        assertEquals(
+            Offset.Zero,
+            pull.onPostScroll(Offset.Zero, Offset(0f, 100f), NestedScrollSource.SideEffect),
+        )
         assertEquals(Velocity.Zero, pull.onPreFling(Velocity(0f, 1200f)))
         assertEquals(1f, player.fraction, 0f)
     }
 
-    @Test fun leftoverDragCollapsesAndSendsReleaseVelocityToTheSpring() = runBlocking {
+    @Test
+    fun leftoverDragCollapsesAndSendsReleaseVelocityToTheSpring() = runBlocking {
         val player = PlayerExpansionState("episode")
         var result: Pair<Boolean, Float>? = null
-        val pull = EpisodePullDown(player, { 900f }, { 1f }) { open, velocity -> result = open to velocity }
+        val pull =
+            EpisodePullDown(player, { 900f }, { 1f }) { open, velocity ->
+                result = open to velocity
+            }
         val touch = NestedScrollSource.UserInput
         val used = pull.onPostScroll(Offset(0f, 20f), Offset(5f, 90f), touch)
         assertEquals(0f, used.x, 0f)
@@ -32,7 +40,8 @@ class EpisodePullDownTest {
         assertEquals(false to -1f, result)
     }
 
-    @Test fun reversedDragReopensBeforeScrollingTheNotes() = runBlocking {
+    @Test
+    fun reversedDragReopensBeforeScrollingTheNotes() = runBlocking {
         val player = PlayerExpansionState("episode")
         var openOnRelease: Boolean? = null
         val pull = EpisodePullDown(player, { 900f }, { 1f }) { open, _ -> openOnRelease = open }

@@ -16,8 +16,9 @@ final class DownloadRedirects {
 
     private DownloadRedirects() {}
 
-    static String advance(String original, String userAgent, Predicate<String> allowed,
-                          BooleanSupplier active) throws IOException {
+    static String advance(
+            String original, String userAgent, Predicate<String> allowed, BooleanSupplier active)
+            throws IOException {
         URL url = new URL(original);
         Set<String> visited = new HashSet<>();
         long started = System.nanoTime();
@@ -38,7 +39,7 @@ final class DownloadRedirects {
                 int code = conn.getResponseCode();
                 if (code == 200 || code == 206) return address;
                 String next = conn.getHeaderField("Location");
-                if (!(code == 301 || code == 302 || code == 303 || code == 307 || code == 308) || next == null)
+                if (!PodcastHttp.isRedirect(code) || next == null)
                     throw new IOException("Download host returned HTTP " + code);
                 url = new URL(url, next);
             } finally {

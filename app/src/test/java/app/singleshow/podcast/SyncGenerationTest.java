@@ -1,5 +1,10 @@
 package app.singleshow.podcast;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
 import org.junit.Test;
 
 import java.util.concurrent.CountDownLatch;
@@ -8,11 +13,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
-
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
 
 public final class SyncGenerationTest {
     @Test
@@ -40,16 +40,23 @@ public final class SyncGenerationTest {
         CountDownLatch proceed = new CountDownLatch(1);
         ExecutorService worker = Executors.newFixedThreadPool(2);
         try {
-            Future<Boolean> commit = worker.submit(() -> gate.commitIfCurrent(attempt, () -> {
-                committing.countDown();
-                try {
-                    if (!proceed.await(5, TimeUnit.SECONDS)) throw new AssertionError("Commit was not released");
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    throw new AssertionError(e);
-                }
-                owner.set("old");
-            }));
+            Future<Boolean> commit =
+                    worker.submit(
+                            () ->
+                                    gate.commitIfCurrent(
+                                            attempt,
+                                            () -> {
+                                                committing.countDown();
+                                                try {
+                                                    if (!proceed.await(5, TimeUnit.SECONDS))
+                                                        throw new AssertionError(
+                                                                "Commit was not released");
+                                                } catch (InterruptedException e) {
+                                                    Thread.currentThread().interrupt();
+                                                    throw new AssertionError(e);
+                                                }
+                                                owner.set("old");
+                                            }));
             assertTrue(committing.await(5, TimeUnit.SECONDS));
             Future<?> disconnect = worker.submit(() -> gate.invalidate(() -> owner.set(null)));
             proceed.countDown();

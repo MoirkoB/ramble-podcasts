@@ -21,38 +21,53 @@ public final class DownloadRedirectJob extends JobService {
             int network = wifiOnly ? JobInfo.NETWORK_TYPE_UNMETERED : JobInfo.NETWORK_TYPE_ANY;
             JobInfo previous = scheduler.getPendingJob(ID);
             return previous != null && previous.getNetworkType() == network
-                    || scheduler.schedule(new JobInfo.Builder(ID, new ComponentName(context, DownloadRedirectJob.class))
-                    .setRequiredNetworkType(network).setPersisted(true).build()) == JobScheduler.RESULT_SUCCESS;
+                    || scheduler.schedule(
+                                    new JobInfo.Builder(
+                                                    ID,
+                                                    new ComponentName(
+                                                            context, DownloadRedirectJob.class))
+                                            .setRequiredNetworkType(network)
+                                            .setPersisted(true)
+                                            .build())
+                            == JobScheduler.RESULT_SUCCESS;
         } catch (RuntimeException ignored) {
             return false;
         }
     }
 
-    @Override public boolean onStartJob(JobParameters params) {
+    @Override
+    public boolean onStartJob(JobParameters params) {
         AtomicBoolean token = new AtomicBoolean(true);
         current = token;
         Store store = Store.get(this);
-        new Thread(() -> {
-            boolean retry = false;
-            try {
-                retry = store.finishRedirects(token::get);
-            } finally {
-                if (token.getAndSet(false)) {
-                    // Scheduling is serialized with producers on the main thread.
-                    boolean reschedule = retry;
-                    new android.os.Handler(getMainLooper()).post(() -> {
-                        if (current != token) return;
-                        current = null;
-                        jobFinished(params, reschedule);
-                        if (!reschedule) store.rescheduleRedirects();
-                    });
-                }
-            }
-        }, "podcast-download-redirects").start();
+        new Thread(
+                        () -> {
+                            boolean retry = false;
+                            try {
+                                retry = store.finishRedirects(token::get);
+                            } finally {
+                                if (token.getAndSet(false)) {
+                                    // Scheduling is serialized with producers on the main thread.
+                                    boolean reschedule = retry;
+                                    new android.os.Handler(getMainLooper())
+                                            .post(
+                                                    () -> {
+                                                        if (current != token) return;
+                                                        current = null;
+                                                        jobFinished(params, reschedule);
+                                                        if (!reschedule)
+                                                            store.rescheduleRedirects();
+                                                    });
+                                }
+                            }
+                        },
+                        "podcast-download-redirects")
+                .start();
         return true;
     }
 
-    @Override public boolean onStopJob(JobParameters params) {
+    @Override
+    public boolean onStopJob(JobParameters params) {
         if (current != null) current.set(false);
         current = null;
         return true;

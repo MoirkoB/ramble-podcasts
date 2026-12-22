@@ -12,8 +12,14 @@ final class PersistedFolderGrant {
         void run() throws IOException;
     }
 
-    static void select(int required, int offered, IntSupplier currentAccess,
-            IntConsumer takeAccess, IntConsumer releaseAccess, SaveFolder save) throws IOException {
+    static void select(
+            int required,
+            int offered,
+            IntSupplier currentAccess,
+            IntConsumer takeAccess,
+            IntConsumer releaseAccess,
+            SaveFolder save)
+            throws IOException {
         int previous = currentAccess.getAsInt();
         boolean triedToTake = false;
         boolean saved = false;

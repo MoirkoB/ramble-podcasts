@@ -23,7 +23,9 @@ final class ArtworkBitmaps {
         return BitmapFactory.decodeFile(path, options);
     }
 
-    /** Returns null for a decodable grayscale image; callers should not switch to a different cover. */
+    /**
+     * Returns null for a decodable grayscale image; callers should not switch to a different cover.
+     */
     static Float hue(Bitmap source) {
         Bitmap small = Bitmap.createScaledBitmap(source, PALETTE_EDGE, PALETTE_EDGE, true);
         try {

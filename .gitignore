@@ -19,7 +19,9 @@ captures/
 *.pfx
 *.pem
 *.key
-*passphrase*
+*[Pp]assphrase*
+*-PRIVATE.*
+*-private.*
 *signing-password*
 *Signing-Password*
 keystore.properties
@@ -32,4 +34,7 @@ private-signing/
 
 # Local data exports
 *.opml
-ramble-backup*.json
+[Rr]amble-backup*.json
+[Rr]amble-auto-backup*.json
+[Rr]amble-recovery*.json
+[Rr]amble-listening-*.json

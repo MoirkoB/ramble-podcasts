@@ -1,5 +1,9 @@
 package app.singleshow.podcast;
 
+import org.xmlpull.v1.XmlPullParser;
+import org.xmlpull.v1.XmlPullParserFactory;
+import org.xmlpull.v1.XmlSerializer;
+
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -10,9 +14,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.xmlpull.v1.XmlPullParser;
-import org.xmlpull.v1.XmlPullParserFactory;
-import org.xmlpull.v1.XmlSerializer;
 
 /** Reads and writes subscription lists only; never fetches URLs in an OPML document. */
 final class OpmlCodec {
@@ -45,7 +46,7 @@ final class OpmlCodec {
             if (xml.getFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL))
                 xml.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false);
             xml.setInput(new ByteArrayInputStream(source), null);
-            for (int event; (event = xml.nextToken()) != XmlPullParser.END_DOCUMENT;) {
+            for (int event; (event = xml.nextToken()) != XmlPullParser.END_DOCUMENT; ) {
                 if (event == XmlPullParser.DOCDECL)
                     throw new IOException("Document types aren't allowed in OPML.");
                 if (event == XmlPullParser.END_TAG && xml.getDepth() == 1) closedRoot = true;
@@ -64,8 +65,10 @@ final class OpmlCodec {
                 } else if (depth > 2 && inBody && "outline".equals(xml.getName())) {
                     String url = attr(xml, "xmlUrl").trim();
                     if (url.isEmpty() || feeds.containsKey(url)) continue;
-                    if (feeds.size() == MAX_FEEDS) throw new IOException("The OPML file lists too many feeds.");
-                    if (url.length() > MAX_URL) throw new IOException("A feed URL in this OPML is too long.");
+                    if (feeds.size() == MAX_FEEDS)
+                        throw new IOException("The OPML file lists too many feeds.");
+                    if (url.length() > MAX_URL)
+                        throw new IOException("A feed URL in this OPML is too long.");
                     String title = attr(xml, "title").trim();
                     if (title.isEmpty()) title = attr(xml, "text").trim();
                     if (title.length() > MAX_TITLE) {
@@ -81,19 +84,25 @@ final class OpmlCodec {
         } catch (Exception e) {
             throw new IOException("This file is not a readable OPML subscription list.");
         }
-        if (!seenRoot || !closedRoot || !seenBody || inBody) throw new IOException("This file is not an OPML subscription list.");
+        if (!seenRoot || !closedRoot || !seenBody || inBody)
+            throw new IOException("This file is not an OPML subscription list.");
         return Collections.unmodifiableList(new ArrayList<>(feeds.values()));
     }
 
     static byte[] write(List<Entry> entries) throws IOException {
-        if (entries.size() > MAX_FEEDS) throw new IOException("There are too many feeds to export.");
+        if (entries.size() > MAX_FEEDS)
+            throw new IOException("There are too many feeds to export.");
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         try {
             XmlSerializer xml = XmlPullParserFactory.newInstance().newSerializer();
             xml.setOutput(output, StandardCharsets.UTF_8.name());
             xml.startDocument(StandardCharsets.UTF_8.name(), true);
             xml.startTag("", "opml").attribute("", "version", "2.0");
-            xml.startTag("", "head").startTag("", "title").text("Ramble podcasts").endTag("", "title").endTag("", "head");
+            xml.startTag("", "head")
+                    .startTag("", "title")
+                    .text("Ramble podcasts")
+                    .endTag("", "title")
+                    .endTag("", "head");
             xml.startTag("", "body");
             for (Entry entry : entries) {
                 String url = entry.url == null ? "" : entry.url.trim();
@@ -103,11 +112,15 @@ final class OpmlCodec {
                 if (title.isEmpty()) title = "Podcast";
                 if (title.length() > MAX_TITLE || !xmlSafe(title))
                     throw new IOException("A podcast title can't be exported.");
-                xml.startTag("", "outline").attribute("", "type", "rss")
-                    .attribute("", "text", title).attribute("", "title", title)
-                    .attribute("", "xmlUrl", url).endTag("", "outline");
+                xml.startTag("", "outline")
+                        .attribute("", "type", "rss")
+                        .attribute("", "text", title)
+                        .attribute("", "title", title)
+                        .attribute("", "xmlUrl", url)
+                        .endTag("", "outline");
                 xml.flush();
-                if (output.size() > MAX_BYTES - 64) throw new IOException("The OPML export is too large.");
+                if (output.size() > MAX_BYTES - 64)
+                    throw new IOException("The OPML export is too large.");
             }
             xml.endTag("", "body").endTag("", "opml");
             xml.endDocument();
@@ -121,7 +134,8 @@ final class OpmlCodec {
 
     private static String attr(XmlPullParser xml, String name) {
         for (int i = 0; i < xml.getAttributeCount(); i++) {
-            if (xml.getAttributeNamespace(i).isEmpty() && name.equalsIgnoreCase(xml.getAttributeName(i)))
+            if (xml.getAttributeNamespace(i).isEmpty()
+                    && name.equalsIgnoreCase(xml.getAttributeName(i)))
                 return xml.getAttributeValue(i);
         }
         return "";
@@ -139,17 +153,22 @@ final class OpmlCodec {
                 chunk[0] = (byte) one;
                 read = 1;
             }
-            if (read > MAX_BYTES - output.size()) throw new IOException("The OPML file is too large.");
+            if (read > MAX_BYTES - output.size())
+                throw new IOException("The OPML file is too large.");
             output.write(chunk, 0, read);
         }
         return output.toByteArray();
     }
 
     private static boolean xmlSafe(String value) {
-        for (int i = 0; i < value.length();) {
+        for (int i = 0; i < value.length(); ) {
             int cp = value.codePointAt(i);
-            if (!(cp == 9 || cp == 10 || cp == 13 || cp >= 0x20 && cp <= 0xd7ff
-                    || cp >= 0xe000 && cp <= 0xfffd || cp >= 0x10000 && cp <= 0x10ffff)) return false;
+            if (!(cp == 9
+                    || cp == 10
+                    || cp == 13
+                    || cp >= 0x20 && cp <= 0xd7ff
+                    || cp >= 0xe000 && cp <= 0xfffd
+                    || cp >= 0x10000 && cp <= 0x10ffff)) return false;
             i += Character.charCount(cp);
         }
         return true;

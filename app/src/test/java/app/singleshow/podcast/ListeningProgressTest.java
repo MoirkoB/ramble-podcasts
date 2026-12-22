@@ -1,30 +1,36 @@
 package app.singleshow.podcast;
 
-import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.Test;
+
 public final class ListeningProgressTest {
-    @Test public void inProgressRequiresAStartedUnfinishedEpisode() {
-        assertFalse(ListeningProgress.inProgress(0,false));
-        assertFalse(ListeningProgress.inProgress(-1,false));
-        assertTrue(ListeningProgress.inProgress(1200,false));
-        assertFalse(ListeningProgress.inProgress(1200,true));
+    @Test
+    public void inProgressRequiresAStartedUnfinishedEpisode() {
+        assertFalse(ListeningProgress.inProgress(0, false));
+        assertFalse(ListeningProgress.inProgress(-1, false));
+        assertTrue(ListeningProgress.inProgress(1200, false));
+        assertFalse(ListeningProgress.inProgress(1200, true));
     }
 
-    @Test public void tracksPositionAndPlaybackSpeed() {
+    @Test
+    public void tracksPositionAndPlaybackSpeed() {
         assertEquals(.5f, ListeningProgress.fraction(4_000, 10_000, 500, 2f), .00001f);
         assertEquals(.4f, ListeningProgress.fraction(4_000, 10_000, 500, 0f), .00001f);
         assertEquals(.4f, ListeningProgress.fraction(4_000, 10_000, -500, 2f), .00001f);
     }
 
-    @Test public void clampsEndsAndUnknownDuration() {
+    @Test
+    public void clampsEndsAndUnknownDuration() {
         assertEquals(1f, ListeningProgress.fraction(9_000, 10_000, 1_000, 2f), 0);
         assertEquals(0f, ListeningProgress.fraction(-100, 10_000, 0, 1f), 0);
         assertEquals(0f, ListeningProgress.fraction(5_000, 0, 0, 1f), 0);
     }
-    @Test public void showsActualTimeRemainingAtTheCurrentSpeed() {
+
+    @Test
+    public void showsActualTimeRemainingAtTheCurrentSpeed() {
         assertEquals(1_800_000L, ListeningProgress.remainingAtSpeed(3_600_000, 0, 2f));
         assertEquals(3_688_000L, ListeningProgress.remainingAtSpeed(5_453_000, 1_765_000, 1f));
         assertEquals(3_352_727L, ListeningProgress.remainingAtSpeed(5_453_000, 1_765_000, 1.1f));

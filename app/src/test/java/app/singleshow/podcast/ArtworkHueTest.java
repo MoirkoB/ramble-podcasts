@@ -1,13 +1,16 @@
 package app.singleshow.podcast;
 
-import java.util.Arrays;
-import org.junit.Test;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import org.junit.Test;
+
+import java.util.Arrays;
+
 public final class ArtworkHueTest {
-    @Test public void vividSubjectWinsOverPaleSkyAndNeutralSurfaces() {
+    @Test
+    public void vividSubjectWinsOverPaleSkyAndNeutralSurfaces() {
         int[] pixels = new int[320];
         Arrays.fill(pixels, 0, 100, 0xffc81c24);
         Arrays.fill(pixels, 100, 220, 0xff83b1c9);
@@ -17,7 +20,8 @@ public final class ArtworkHueTest {
         assertTrue(hue <= 20 || hue >= 340);
     }
 
-    @Test public void grayscaleOrMissingArtworkHasNoAccent() {
+    @Test
+    public void grayscaleOrMissingArtworkHasNoAccent() {
         int[] pixels = new int[128];
         Arrays.fill(pixels, 0, 32, 0xff4b4b4b);
         Arrays.fill(pixels, 32, 64, 0xffdadada);
