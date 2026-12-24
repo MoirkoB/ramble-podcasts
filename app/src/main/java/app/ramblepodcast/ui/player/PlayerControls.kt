@@ -216,12 +216,18 @@ internal fun PlayerTopActions(
     onSpeed: () -> Unit,
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
+    onSwap: (() -> Unit)? = null,
 ) {
     Row(
         modifier = modifier.height(48.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (onSwap != null) {
+            IconButton(onClick = onSwap, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_player_swap), "Swap player and episode details")
+            }
+        }
         val rate = speedLabel(selectedSpeed) + "×"
         TextButton(
             onClick = onSpeed,

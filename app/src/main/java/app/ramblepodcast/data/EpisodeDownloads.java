@@ -358,6 +358,7 @@ final class EpisodeDownloads {
 
     boolean download(Feed.Episode ep) {
         synchronized (store) {
+            if (store.find(ep.id) == null) return false;
             // A previously managed document whose grant was revoked must not be overwritten by
             // retry.
             if (preferences.contains(FILE_KEY + ep.id)) return downloaded(ep.id);
@@ -518,7 +519,7 @@ final class EpisodeDownloads {
                                             .putString(
                                                     WARNING_KEY + id,
                                                     "Couldn’t remove the file from the selected"
-                                                        + " folder. Check its permissions.")
+                                                            + " folder. Check its permissions.")
                                             .apply();
                                     store.changed(true);
                                 }

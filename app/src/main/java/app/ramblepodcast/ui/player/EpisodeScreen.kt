@@ -227,7 +227,7 @@ internal fun EpisodeScreen(
         )
     }
 
-    val topActions: @Composable (Modifier) -> Unit = { actionModifier ->
+    val topActions: @Composable (Modifier, Boolean) -> Unit = { actionModifier, dualPane ->
         PlayerTopActions(
             { onDownload(ep) },
             status,
@@ -235,6 +235,7 @@ internal fun EpisodeScreen(
             onSpeed,
             onRemove,
             actionModifier,
+            onSwap = if (dualPane) ({ store.setSwapUnfoldedPlayer(!swapUnfoldedPlayer) }) else null,
         )
     }
     val staticNotes: @Composable ColumnScope.() -> Unit = {
@@ -267,7 +268,7 @@ internal fun EpisodeScreen(
                 notes = staticNotes,
                 header = {
                     CollapsePlayerButton(onCollapsePlayer, Modifier.then(playerSwipe))
-                    topActions(Modifier)
+                    topActions(Modifier, false)
                 },
                 controls = { controls(true) },
             )
@@ -295,7 +296,7 @@ internal fun EpisodeScreen(
                         Modifier.align(Alignment.TopStart).padding(start = 6.dp).then(playerSwipe),
                     )
 
-                    topActions(Modifier.align(Alignment.TopEnd).padding(end = 6.dp))
+                    topActions(Modifier.align(Alignment.TopEnd).padding(end = 6.dp), true)
                 }
             }
             val notesPane: @Composable RowScope.() -> Unit = {
@@ -385,7 +386,7 @@ internal fun EpisodeScreen(
                         .then(if (panelOpen) Modifier else playerSwipe),
                 )
 
-                topActions(Modifier.align(Alignment.TopEnd).padding(end = 6.dp))
+                topActions(Modifier.align(Alignment.TopEnd).padding(end = 6.dp), false)
             }
         }
         Surface(

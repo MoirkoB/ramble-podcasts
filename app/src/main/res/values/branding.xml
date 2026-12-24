@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">Ramble</string>
-    <color name="rumble_launcher_base">#1C152F</color>
+    <color name="ramble_launcher_base">#1C152F</color>
 </resources>

@@ -24,6 +24,7 @@ import app.ramblepodcast.ui.settings.BackupScreen
 import app.ramblepodcast.ui.settings.DownloadManagerScreen
 import app.ramblepodcast.ui.settings.FeedDialog
 import app.ramblepodcast.ui.settings.SettingsScreen
+import app.ramblepodcast.ui.settings.PodcastManagerScreen
 import app.ramblepodcast.ui.settings.Welcome
 
 import android.media.MediaMetadata
@@ -71,6 +72,7 @@ internal fun LibraryScreen(
     val feed = remember(revision) { store.feed }
     val hasFeed = remember(revision) { store.hasFeed() }
     var settings by rememberSaveable { mutableStateOf(false) }
+    var podcastsOpen by rememberSaveable { mutableStateOf(false) }
     var downloadManagerOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var commentConverterEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -80,11 +82,10 @@ internal fun LibraryScreen(
     var addingFromKeys by remember { mutableStateOf<Set<String>?>(null) }
     var addError by remember { mutableStateOf("") }
     var podcastMenu by remember { mutableStateOf(false) }
-    val activePodcasts = remember(subscriptions) { subscriptions.filter { it.active } }
+    val activePodcasts = remember(subscriptions) { subscriptions.filter { it.visibility.phone } }
     val selectedPodcast = activePodcasts.firstOrNull { it.key == podcastKey }
     val selectedPodcastKey = selectedPodcast?.key
 
-    var choosingStorage by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
     var bulkRunning by remember { mutableStateOf(false) }
@@ -103,10 +104,10 @@ internal fun LibraryScreen(
         if (
             selecting ||
                 backupOpen ||
+                podcastsOpen ||
                 commentConverterEpisodeId != null ||
                 downloadManagerOpen ||
                 editFeed ||
-                choosingStorage ||
                 !player.shouldOpenPlayerOnEntry(id) ||
                 expansion.episodeId == id
         )
@@ -168,7 +169,6 @@ internal fun LibraryScreen(
     val miniEpisode = if (miniDismissed) null else current
     val miniProgress = miniPlayerProgress(store, player, current, revision)
     val expanded = expansion.episodeId?.let(store::find)
-    val artworkColors = remember(revision) { store.episodeArtworkColors() }
     val swapUnfoldedPlayer = remember(revision) { store.swapUnfoldedPlayer() }
     val snack = remember { SnackbarHostState() }
     fun bulk(action: EpisodeAction) {
@@ -202,13 +202,45 @@ internal fun LibraryScreen(
             addError = subscriptionAddError
         }
     }
+    if (editFeed) {
+        FeedDialog(
+            busy = addingFromKeys != null || addingSubscription,
+            error = addError,
+            close = { editFeed = false },
+            loadFeed = { input ->
+                addError = ""
+                addingFromKeys = subscriptions.map { it.key }.toSet()
+                store.addSubscription(input.trim())
+            },
+        )
+    }
+    if (podcastsOpen) {
+        PodcastManagerScreen(
+            store,
+            subscriptions,
+            onAdd = {
+                addError = ""
+                editFeed = true
+            },
+            onClose = { podcastsOpen = false },
+        )
+        return
+    }
     if (backupOpen) {
         BackupScreen(store) { backupOpen = false }
         return
     }
     if (downloadManagerOpen) {
         BackHandler { downloadManagerOpen = false }
-        DownloadManagerScreen(store, catalogRevision) { downloadManagerOpen = false }
+        DownloadManagerScreen(
+            store = store,
+            catalogRevision = catalogRevision,
+            revision = revision,
+            folderError = folderError,
+            chooseFolder = chooseFolder,
+            useAppStorage = useAppStorage,
+            onClose = { downloadManagerOpen = false },
+        )
         return
     }
     BackHandler(settings || selecting) { if (settings) settings = false else exitSelection() }
@@ -319,21 +351,15 @@ internal fun LibraryScreen(
                     showSettings ->
                         SettingsScreen(
                             store,
-                            folderError,
                             area,
-                            {
-                                addError = ""
-                                editFeed = true
-                            },
-                            { choosingStorage = true },
+                            { podcastsOpen = true },
                             { downloadManagerOpen = true },
                             { backupOpen = true },
                             revision,
-                            subscriptions,
                         )
 
-                    subscriptions.isNotEmpty() && subscriptions.none { it.active } ->
-                        NoActivePodcasts(area) { settings = true }
+                    subscriptions.isNotEmpty() && activePodcasts.isEmpty() ->
+                        NoActivePodcasts(area) { settings = true; podcastsOpen = true }
                     feed == null && !hasFeed ->
                         Welcome(store, area, refreshing) {
                             addError = ""
@@ -355,7 +381,7 @@ internal fun LibraryScreen(
                                 when {
                                     feed == null -> "Pull down to refresh."
                                     feed.episodes.isEmpty() -> "No episodes yet."
-                                    else -> "No unplayed episodes."
+                                    else -> "Nothing left to ramble about."
                                 },
                             open = { id ->
                                 if (selecting) toggleSelection(id)
@@ -381,7 +407,6 @@ internal fun LibraryScreen(
                 detailTravel = detailTravel,
                 docked = expanded.id == miniEpisode?.id,
                 miniProgress = miniProgress,
-                artworkColors = artworkColors,
                 commentPickerVisible = commentConverterEpisodeId != null,
                 snack = snack,
                 scope = scope,
@@ -413,27 +438,6 @@ internal fun LibraryScreen(
                 )
             }
         }
-    }
-    if (choosingStorage)
-        DownloadFolderDialog(
-            store,
-            revision,
-            folderError,
-            chooseFolder,
-            useAppStorage,
-            onDismiss = { choosingStorage = false },
-        )
-    if (editFeed) {
-        FeedDialog(
-            busy = addingFromKeys != null || addingSubscription,
-            error = addError,
-            close = { editFeed = false },
-            loadFeed = { input ->
-                addError = ""
-                addingFromKeys = subscriptions.map { it.key }.toSet()
-                store.addSubscription(input.trim())
-            },
-        )
     }
     speedEpisode?.let { episode ->
         key(episode.id) {
@@ -489,40 +493,6 @@ private fun rememberVisibleEpisodes(
     SideEffect { store.publishPhonePlaybackOrder(phoneOrder) }
 
     return shown
-}
-
-@Composable
-private fun DownloadFolderDialog(
-    store: Store,
-    revision: Int,
-    folderError: String,
-    chooseFolder: () -> Unit,
-    useAppStorage: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = { onDismiss() },
-        title = { Text("Download location") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Current: ${remember(revision){store.downloadFolderLabel()}}")
-                Text("Existing downloads stay where they are.")
-                if (folderError.isNotEmpty())
-                    Text(folderError, color = MaterialTheme.colorScheme.error)
-            }
-        },
-        confirmButton = { TextButton(onClick = { chooseFolder() }) { Text("Choose folder") } },
-        dismissButton = {
-            TextButton(
-                onClick = {
-                    useAppStorage()
-                    onDismiss()
-                }
-            ) {
-                Text("Use app storage")
-            }
-        },
-    )
 }
 
 @Composable

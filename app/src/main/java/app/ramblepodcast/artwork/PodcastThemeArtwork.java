@@ -12,7 +12,7 @@ public final class PodcastThemeArtwork {
         Store.Subscription only = null;
         int activeCount = 0;
         for (Store.Subscription subscription : subscriptions) {
-            if (!subscription.active) continue;
+            if (!subscription.visibility.phone) continue;
             if (subscription.key.equals(selectedKey)) return subscription.artwork;
             only = subscription;
             activeCount++;

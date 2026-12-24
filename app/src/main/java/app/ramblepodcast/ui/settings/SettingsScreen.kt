@@ -4,6 +4,7 @@
 )
 
 package app.ramblepodcast.ui.settings
+
 import app.ramblepodcast.BuildConfig
 
 import app.ramblepodcast.R
@@ -15,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -31,11 +30,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -137,16 +133,12 @@ internal fun FeedDialog(
 @Composable
 internal fun SettingsScreen(
     store: Store,
-    folderError: String,
     modifier: Modifier,
-    onFeed: () -> Unit,
-    onStorage: () -> Unit,
+    onPodcasts: () -> Unit,
     onDownloads: () -> Unit,
     onBackup: () -> Unit,
     revision: Int,
-    subscriptions: List<Store.Subscription>,
 ) {
-    var renameKey by rememberSaveable { mutableStateOf<String?>(null) }
     LazyColumn(
         modifier,
         contentPadding = PaddingValues(20.dp),
@@ -154,67 +146,16 @@ internal fun SettingsScreen(
     ) {
         item {
             Section("Podcasts")
-            Text(
-                "Only active podcasts appear in your episode list and get automatic updates.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ListItem(
+                headlineContent = { Text("Manage podcasts") },
+                modifier = Modifier.clickable(role = Role.Button, onClick = onPodcasts),
             )
         }
-        items(subscriptions, key = { "subscription:" + it.key }) { subscription ->
-            var checked by
-                remember(subscription.key, subscription.active) {
-                    mutableStateOf(subscription.active)
-                }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            subscription.displayName,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    supportingContent = { Text(if (checked) "Active" else "Inactive") },
-                    modifier =
-                        Modifier.weight(1f)
-                            .toggleable(
-                                value = checked,
-                                role = Role.Switch,
-                                onValueChange = {
-                                    checked = it
-                                    store.setSubscriptionActive(subscription.key, it)
-                                },
-                            ),
-                    trailingContent = { Switch(checked = checked, onCheckedChange = null) },
-                )
-                TextButton(
-                    onClick = { renameKey = subscription.key },
-                    modifier =
-                        Modifier.semantics {
-                            contentDescription = "Rename " + subscription.displayName
-                        },
-                ) {
-                    Text("Rename")
-                }
-            }
-        }
-        item { TextButton(onClick = onFeed) { Text("Add RSS feed") } }
         item {
             Section("Downloads")
             ListItem(
                 headlineContent = { Text("Download manager") },
                 modifier = Modifier.clickable(role = Role.Button, onClick = onDownloads),
-            )
-            ListItem(
-                headlineContent = { Text("Download location") },
-                supportingContent = { Text(remember(revision) { store.downloadFolderLabel() }) },
-                trailingContent = { TextButton(onClick = onStorage) { Text("Change") } },
-            )
-            if (folderError.isNotBlank()) Text(folderError, color = MaterialTheme.colorScheme.error)
-            Setting(
-                "Check for new episodes",
-                remember(revision) { store.autoScan() },
-                store::setAutoScan,
             )
             Setting(
                 "Download new episodes",
@@ -222,34 +163,12 @@ internal fun SettingsScreen(
                 store::setAutoDownload,
             )
             Setting(
-                "Download when I play",
-                remember(revision) { store.downloadOnPlay() },
-                store::setDownloadOnPlay,
-            )
-            Setting("Wi-Fi only", remember(revision) { store.wifiOnly() }, store::setWifiOnly)
-            Setting(
-                "Remove finished downloads",
+                "Remove finished episodes",
                 remember(revision) { store.autoDelete() },
                 store::setAutoDelete,
             )
-            Section("Playback")
-            Setting(
-                "Play next episode",
-                remember(revision) { store.autoPlayNext() },
-                store::setAutoPlayNext,
-                description = "Only if the next episode is from the same podcast",
-            )
+            Setting("Wi-Fi only", remember(revision) { store.wifiOnly() }, store::setWifiOnly)
             Section("Appearance")
-            Setting(
-                "Episode artwork colors",
-                remember(revision) { store.episodeArtworkColors() },
-                store::setEpisodeArtworkColors,
-            )
-            Setting(
-                "Swap unfolded player sides",
-                remember(revision) { store.swapUnfoldedPlayer() },
-                store::setSwapUnfoldedPlayer,
-            )
             Setting(
                 "Open player on launch",
                 remember(revision) { store.openPlayerOnLaunch() },
@@ -269,47 +188,7 @@ internal fun SettingsScreen(
             )
         }
     }
-    subscriptions
-        .firstOrNull { it.key == renameKey }
-        ?.let { subscription ->
-            var name by
-                remember(subscription.key, subscription.displayName) {
-                    mutableStateOf(subscription.displayName)
-                }
-            AlertDialog(
-                onDismissRequest = { renameKey = null },
-                title = { Text("Rename podcast") },
-                text = {
-                    OutlinedTextField(
-                        name,
-                        { name = it.take(100) },
-                        label = { Text("Display name") },
-                        singleLine = true,
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            store.renameSubscription(subscription.key, name.trim())
-                            renameKey = null
-                        },
-                        enabled = name.isNotBlank(),
-                    ) {
-                        Text("Save")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            store.renameSubscription(subscription.key, "")
-                            renameKey = null
-                        }
-                    ) {
-                        Text("Use original name")
-                    }
-                },
-            )
-        }
+
 }
 
 @Composable

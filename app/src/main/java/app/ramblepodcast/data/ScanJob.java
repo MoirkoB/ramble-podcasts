@@ -16,7 +16,7 @@ public final class ScanJob extends JobService {
     public static void configure(Context c) {
         JobScheduler scheduler = (JobScheduler) c.getSystemService(Context.JOB_SCHEDULER_SERVICE);
         Store store = Store.get(c);
-        if (store.activeSubscriptionCount() == 0 || !store.autoScan()) {
+        if (store.activeSubscriptionCount() == 0) {
             scheduler.cancel(ID);
             return;
         }
@@ -34,7 +34,7 @@ public final class ScanJob extends JobService {
         AtomicBoolean token = new AtomicBoolean(true);
         active = token;
         Store store = Store.get(this);
-        if (!store.autoScan() || store.activeSubscriptionCount() == 0) {
+        if (store.activeSubscriptionCount() == 0) {
             active = null;
             return false;
         }

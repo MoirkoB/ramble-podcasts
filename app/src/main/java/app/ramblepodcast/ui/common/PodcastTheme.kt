@@ -73,15 +73,13 @@ internal fun PodcastTheme(store: Store, cover: String, content: @Composable () -
 internal fun EpisodeArtworkTheme(
     store: Store,
     ep: Feed.Episode,
-    enabled: Boolean,
     content: @Composable () -> Unit,
 ) {
     val showScheme = MaterialTheme.colorScheme
     val dark = isSystemInDarkTheme()
     val candidates =
-        remember(ep.artwork, ep.artworkUrls, enabled) {
-            if (enabled) (listOf(ep.artwork) + ep.artworkUrls).filter { it.isNotBlank() }.distinct()
-            else emptyList()
+        remember(ep.artwork, ep.artworkUrls) {
+            (listOf(ep.artwork) + ep.artworkUrls).filter { it.isNotBlank() }.distinct()
         }
     val hue by
         produceState<Float?>(null, candidates) {
@@ -118,7 +116,7 @@ internal fun EpisodeArtworkTheme(
             label = "episode details background",
         )
     val scheme =
-        if (!enabled || hue == null) showScheme
+        if (hue == null) showScheme
         else
             showScheme.copy(
                 primary = primary,

@@ -14,6 +14,7 @@ import app.ramblepodcast.R;
 import app.ramblepodcast.artwork.ArtworkProvider;
 import app.ramblepodcast.data.Feed;
 import app.ramblepodcast.data.Store;
+import app.ramblepodcast.data.SubscriptionVisibility.Surface;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,7 +83,7 @@ final class CarLibrary {
     List<MediaItem> episodePage(CarBrowseRoute page, int actionLimit) {
         List<MediaItem> items = new ArrayList<>();
         Map<String, Integer> downloads = store.downloadStates();
-        Feed snapshot = store.feed;
+        Feed snapshot = store.carFeed;
         List<Feed.Episode> candidates =
                 snapshot == null ? Collections.emptyList() : snapshot.episodes;
         List<Feed.Episode> episodes =
@@ -112,7 +113,7 @@ final class CarLibrary {
     List<MediaItem> podcastFolders(int offset) {
         List<Store.Subscription> active = new ArrayList<>();
         for (Store.Subscription source : store.subscriptions())
-            if (source.active) active.add(source);
+            if (source.visibility.car) active.add(source);
         List<MediaItem> items = new ArrayList<>();
         int end = Math.min(active.size(), offset + CarBrowseRoute.SHOWS_PER_PAGE);
         for (int i = offset; i < end; i++) {
@@ -251,7 +252,9 @@ final class CarLibrary {
         String source = episodeShowTitle(episode);
         if (duration <= 0) return shortText(source);
         String time = displayDuration(duration);
-        return store.activeSubscriptionCount() > 1 ? shortText(time + " · " + source) : time;
+        return store.visibleSubscriptionCount(Surface.CAR) > 1
+                ? shortText(time + " · " + source)
+                : time;
     }
 
     private static long mediaDownloadStatus(int state) {
@@ -268,7 +271,7 @@ final class CarLibrary {
 
     String episodeShowTitle(Feed.Episode episode) {
         String source = episode == null ? "" : store.episodeShowName(episode.id);
-        return source == null || source.trim().isEmpty() ? store.showName() : source;
+        return source == null || source.trim().isEmpty() ? store.showName(Surface.CAR) : source;
     }
 
     static String shortText(String s) {

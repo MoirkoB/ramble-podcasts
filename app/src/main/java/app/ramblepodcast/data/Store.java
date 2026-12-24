@@ -72,37 +72,43 @@ public final class Store {
     private volatile Map<String, String> episodeOwners = Collections.emptyMap();
 
     private volatile List<String> phonePlaybackOrder = Collections.emptyList();
-    public volatile Feed feed;
+    public volatile Feed feed, carFeed;
     private volatile Map<String, Feed.Episode> byId = Collections.emptyMap();
     public volatile boolean refreshing, addingSubscription;
     public volatile String error = "", subscriptionAddError = "";
     public static final String SPEED_CHANGED = "podcastSpeedChanged";
     private static final int MAX_FEED_URL_LENGTH = 8192;
     private static final String SUBSCRIPTIONS = "subscriptions:v1";
+    private static final String LEGACY_ID_KEY = "legacySubscriptionKey";
 
     private static final class Source {
         final String key, url;
         final boolean legacy;
-        boolean active;
+        SubscriptionVisibility visibility;
 
-        Source(String url, boolean active, boolean legacy) {
+        Source(String url, SubscriptionVisibility visibility, boolean legacy) {
             this.key = hash(url);
             this.url = url;
-            this.active = active;
+            this.visibility = visibility;
             this.legacy = legacy;
         }
     }
 
     public static final class Subscription {
         public final String key, title, displayName, artwork;
-        public final boolean active;
+        public final SubscriptionVisibility visibility;
 
-        Subscription(String key, String title, String displayName, String artwork, boolean active) {
+        Subscription(
+                String key,
+                String title,
+                String displayName,
+                String artwork,
+                SubscriptionVisibility visibility) {
             this.key = key;
             this.title = title;
             this.displayName = displayName;
             this.artwork = artwork;
-            this.active = active;
+            this.visibility = visibility;
         }
     }
 
@@ -125,6 +131,13 @@ public final class Store {
         playerSettings = app.getSharedPreferences("playback", Context.MODE_PRIVATE);
         // This preference file stored only the now-removed episode list filters and sort.
         app.deleteSharedPreferences("episode_list");
+        preferences
+                .edit()
+                .remove("scan")
+                .remove("autoPlayNext")
+                .remove("episodeArtworkColors")
+                .remove("downloadOnPlay")
+                .apply();
         catalog = new AtomicFile(new File(app.getFilesDir(), "feed.cache"));
         episodeDownloads = new EpisodeDownloads(this, app, preferences);
         artwork = new ArtworkCache(new File(app.getCacheDir(), "artwork"));
@@ -167,7 +180,7 @@ public final class Store {
                     Source source =
                             new Source(
                                     url,
-                                    record.optBoolean("active", true),
+                                    SubscriptionVisibility.read(record, true),
                                     record.optBoolean("legacy", false));
                     sources.put(source.key, source);
                 }
@@ -177,7 +190,7 @@ public final class Store {
             }
         String previous = preferences.getString("url", "");
         if (!previous.isEmpty()) {
-            Source legacy = new Source(previous, true, true);
+            Source legacy = new Source(previous, new SubscriptionVisibility(true, true), true);
             sources.put(legacy.key, legacy);
             saveSubscriptions();
         }
@@ -188,9 +201,7 @@ public final class Store {
         try {
             for (Source source : sources.values()) {
                 org.json.JSONObject record = new org.json.JSONObject();
-                record.put("url", source.url)
-                        .put("active", source.active)
-                        .put("legacy", source.legacy);
+                source.visibility.write(record.put("url", source.url).put("legacy", source.legacy));
                 records.put(record);
             }
         } catch (org.json.JSONException impossible) {
@@ -243,36 +254,38 @@ public final class Store {
                 EpisodeArchive.bySubscription(preferences.getAll());
         Map<String, String> owners = new HashMap<>();
         Map<String, Feed.Episode> index = new LinkedHashMap<>();
-        Feed single = null;
-        int active = 0;
-        int loaded = 0;
+        List<Feed> phones = new ArrayList<>(), cars = new ArrayList<>();
+        int phoneCount = 0, carCount = 0;
         for (Source source : sources.values()) {
             Feed raw = catalogs.get(source.key);
-            if (source.active) active++;
+            SubscriptionVisibility visibility = source.visibility;
+            if (visibility.phone) phoneCount++;
+            if (visibility.car) carCount++;
             if (raw == null) continue;
             Feed withArchives =
                     episodeDownloads.withDownloads(
                             raw, archives.getOrDefault(source.key, Collections.emptyMap()));
             for (Feed.Episode episode : withArchives.episodes) {
                 owners.put(episode.id, source.key);
-                if (source.active) index.put(episode.id, episode);
+                if (visibility.any()) index.put(episode.id, episode);
             }
-            if (source.active) {
-                single = withArchives;
-                loaded++;
-            }
+            if (visibility.phone) phones.add(withArchives);
+            if (visibility.car) cars.add(withArchives);
         }
         episodeOwners = Collections.unmodifiableMap(owners);
         byId = Collections.unmodifiableMap(index);
-        if (loaded == 0) {
-            feed = null;
-        } else if (active == 1) {
-            feed = single;
-        } else {
-            List<Feed.Episode> episodes = new ArrayList<>(index.values());
-            EpisodeDates.sort(episodes, false);
-            feed = new Feed("Ramble", "", episodes);
-        }
+        feed = combineFeeds(phones, phoneCount);
+        carFeed =
+                phoneCount == carCount && phones.equals(cars) ? feed : combineFeeds(cars, carCount);
+    }
+
+    private static Feed combineFeeds(List<Feed> loaded, int activeCount) {
+        if (loaded.isEmpty()) return null;
+        if (activeCount == 1) return loaded.get(0);
+        List<Feed.Episode> episodes = new ArrayList<>();
+        for (Feed item : loaded) episodes.addAll(item.episodes);
+        EpisodeDates.sort(episodes, false);
+        return new Feed("Ramble", "", episodes);
     }
 
     private String originalTitle(Source source) {
@@ -299,15 +312,27 @@ public final class Store {
                             originalTitle(source),
                             sourceName(source),
                             f == null ? "" : f.artwork,
-                            source.active));
+                            source.visibility));
         }
         return answer;
     }
 
     public synchronized int activeSubscriptionCount() {
         int count = 0;
-        for (Source source : sources.values()) if (source.active) count++;
+        for (Source source : sources.values()) if (source.visibility.any()) count++;
         return count;
+    }
+
+    public synchronized int visibleSubscriptionCount(SubscriptionVisibility.Surface surface) {
+        int count = 0;
+        for (Source source : sources.values()) if (source.visibility.enabled(surface)) count++;
+        return count;
+    }
+
+    public synchronized Feed.Episode findVisible(
+            String id, SubscriptionVisibility.Surface surface) {
+        Source source = sources.get(episodeSubscriptionKey(id));
+        return source != null && source.visibility.enabled(surface) ? find(id) : null;
     }
 
     public synchronized boolean hasFeed() {
@@ -339,7 +364,7 @@ public final class Store {
     public synchronized String activeShowArtwork(String key) {
         Source source = sources.get(key);
         Feed f = catalogs.get(key);
-        return source != null && source.active && f != null ? f.artwork : "";
+        return source != null && source.visibility.car && f != null ? f.artwork : "";
     }
 
     public synchronized String episodeShowName(String id) {
@@ -347,10 +372,10 @@ public final class Store {
         return source == null ? "" : sourceName(source);
     }
 
-    public synchronized String showName() {
+    public synchronized String showName(SubscriptionVisibility.Surface surface) {
         Source match = null;
         for (Source source : sources.values())
-            if (source.active) {
+            if (source.visibility.enabled(surface)) {
                 if (match != null) return "Ramble";
                 match = source;
             }
@@ -369,17 +394,41 @@ public final class Store {
         changed(true);
     }
 
-    public void setSubscriptionActive(String key, boolean active) {
+    public void setSubscriptionActive(
+            String key, SubscriptionVisibility.Surface surface, boolean active) {
+        boolean startRefresh;
         synchronized (this) {
             Source source = sources.get(key);
-            if (source == null || source.active == active) return;
-            source.active = active;
+            if (source == null || source.visibility.enabled(surface) == active) return;
+            startRefresh = active && (!source.visibility.any() || catalogs.get(key) == null);
+            source.visibility = source.visibility.with(surface, active);
             saveSubscriptions();
             publishSubscriptions();
         }
         ScanJob.configure(app);
         changed(true);
-        if (active) refresh();
+        if (startRefresh) refresh();
+    }
+
+    public void removeSubscription(String key) {
+        synchronized (this) {
+            Source source = sources.get(key);
+            if (source == null) return;
+            SharedPreferences.Editor edit =
+                    preferences.edit().putString("subTitle:" + key, originalTitle(source));
+            if (source.legacy) {
+                edit.remove("url").putString(LEGACY_ID_KEY, key);
+            }
+            edit.apply();
+            source.visibility = new SubscriptionVisibility(false, false);
+            sources.remove(key);
+            catalogs.remove(key);
+            saveSubscriptions();
+            catalogFor(source).delete();
+            publishSubscriptions();
+        }
+        ScanJob.configure(app);
+        changed(true);
     }
 
     public synchronized byte[] exportBackup() throws IOException {
@@ -391,14 +440,22 @@ public final class Store {
                             source.url,
                             originalTitle(source),
                             aliases.getString(source.key, ""),
-                            source.active,
+                            source.visibility,
                             source.legacy));
         }
+        // Preserve the removed migrated feed's identity, but not its RSS link.
+        String detachedLegacyKey = preferences.getString(LEGACY_ID_KEY, "");
+        for (Source source : sources.values())
+            if (source.legacy || source.key.equals(detachedLegacyKey)) {
+                detachedLegacyKey = "";
+                break;
+            }
         return BackupCodec.write(
                 new BackupCodec.Document(
                         records,
                         BackupCodec.filter(preferences.getAll(), "library"),
-                        BackupCodec.filter(playerSettings.getAll(), "player")));
+                        BackupCodec.filter(playerSettings.getAll(), "player"),
+                        detachedLegacyKey));
     }
 
     public int restoreBackup(InputStream input) throws IOException {
@@ -409,28 +466,39 @@ public final class Store {
                 throw new IOException("The backup has an unsupported feed link.");
         }
         synchronized (this) {
-            String legacyKey = "";
+            String legacyKey = preferences.getString(LEGACY_ID_KEY, "");
             for (Source existing : sources.values()) if (existing.legacy) legacyKey = existing.key;
+            if (!backup.detachedLegacyKey.isEmpty()) {
+                Source existing = sources.get(backup.detachedLegacyKey);
+                if ((!legacyKey.isEmpty() && !legacyKey.equals(backup.detachedLegacyKey))
+                        || (existing != null && !existing.legacy))
+                    throw new IOException(
+                            "This backup conflicts with an older subscription already on this device.");
+            }
             for (BackupCodec.FeedRecord record : backup.feeds) {
-                Source old = sources.get(hash(record.url));
+                String key = hash(record.url);
+                Source old = sources.get(key);
                 if (old != null && old.legacy != record.legacy)
                     throw new IOException(
                             "This backup uses an older ID for a feed already on this device.");
-                if (record.legacy && !legacyKey.isEmpty() && !legacyKey.equals(hash(record.url)))
+                if ((record.legacy && !legacyKey.isEmpty() && !legacyKey.equals(key))
+                        || (!record.legacy && legacyKey.equals(key)))
                     throw new IOException(
                             "This backup conflicts with an older subscription already on this"
-                                + " device.");
+                                    + " device.");
             }
             SharedPreferences.Editor main = preferences.edit();
+            if (!backup.detachedLegacyKey.isEmpty())
+                main.putString(LEGACY_ID_KEY, backup.detachedLegacyKey);
             SharedPreferences.Editor labels =
                     app.getSharedPreferences("show_labels", Context.MODE_PRIVATE).edit();
             for (BackupCodec.FeedRecord record : backup.feeds) {
                 String key = hash(record.url);
                 Source existing = sources.get(key);
                 if (existing == null) {
-                    existing = new Source(record.url, record.active, record.legacy);
+                    existing = new Source(record.url, record.visibility, record.legacy);
                     sources.put(existing.key, existing);
-                } else existing.active = record.active;
+                } else existing.visibility = record.visibility;
                 if (record.legacy) main.putString("url", record.url);
                 if (!record.title.isEmpty()) main.putString("subTitle:" + key, record.title);
                 if (record.alias.isEmpty()) labels.remove(key);
@@ -472,7 +540,11 @@ public final class Store {
             for (OpmlCodec.Entry entry : entries) {
                 String url = PodcastHttp.preferHttps(entry.url.trim());
                 if (url.length() > MAX_FEED_URL_LENGTH || !isSafe(url)) continue;
-                Source candidate = new Source(url, false, false);
+                Source candidate =
+                        new Source(
+                                url,
+                                new SubscriptionVisibility(false, false),
+                                previouslyLegacy(url));
                 if (sources.containsKey(candidate.key)) continue;
                 sources.put(candidate.key, candidate);
                 edit.putString("subTitle:" + candidate.key, BackupCodec.clean(entry.title, 220));
@@ -492,34 +564,12 @@ public final class Store {
         return id == null ? null : byId.get(id);
     }
 
-    public boolean autoScan() {
-        return preferences.getBoolean("scan", true);
-    }
-
     public boolean autoDownload() {
         return preferences.getBoolean("autoDownload", false);
     }
 
     public boolean wifiOnly() {
         return preferences.getBoolean("wifi", true);
-    }
-
-    public boolean autoPlayNext() {
-        return preferences.getBoolean("autoPlayNext", false);
-    }
-
-    public void setAutoPlayNext(boolean enabled) {
-        preferences.edit().putBoolean("autoPlayNext", enabled).apply();
-        changed(true);
-    }
-
-    public boolean downloadOnPlay() {
-        return preferences.getBoolean("downloadOnPlay", false);
-    }
-
-    public void setDownloadOnPlay(boolean enabled) {
-        preferences.edit().putBoolean("downloadOnPlay", enabled).apply();
-        changed(false);
     }
 
     public void publishPhonePlaybackOrder(List<String> order) {
@@ -532,12 +582,6 @@ public final class Store {
 
     public boolean autoDelete() {
         return preferences.getBoolean("autoDelete", false);
-    }
-
-    public void setAutoScan(boolean b) {
-        preferences.edit().putBoolean("scan", b).apply();
-        ScanJob.configure(app);
-        changed(false);
     }
 
     public void setAutoDownload(boolean b) {
@@ -554,15 +598,6 @@ public final class Store {
 
     public void setAutoDelete(boolean b) {
         preferences.edit().putBoolean("autoDelete", b).apply();
-        changed(false);
-    }
-
-    public boolean episodeArtworkColors() {
-        return preferences.getBoolean("episodeArtworkColors", false);
-    }
-
-    public void setEpisodeArtworkColors(boolean enabled) {
-        preferences.edit().putBoolean("episodeArtworkColors", enabled).apply();
         changed(false);
     }
 
@@ -608,7 +643,7 @@ public final class Store {
         List<String> active = new ArrayList<>();
         synchronized (this) {
             for (Source source : sources.values())
-                if (source.active && scheduled.add(source.key)) active.add(source.key);
+                if (source.visibility.any() && scheduled.add(source.key)) active.add(source.key);
         }
         if (active.isEmpty()) {
             if (done != null) scans.execute(done);
@@ -624,7 +659,7 @@ public final class Store {
                             Source source;
                             synchronized (this) {
                                 source = sources.get(key);
-                                if (source != null && !source.active) source = null;
+                                if (source != null && !source.visibility.any()) source = null;
                             }
                             if (source == null) continue;
                             try {
@@ -642,6 +677,10 @@ public final class Store {
                 });
     }
 
+    private boolean previouslyLegacy(String url) {
+        return hash(url).equals(preferences.getString(LEGACY_ID_KEY, ""));
+    }
+
     public synchronized void addSubscription(String url) {
         if (addingSubscription) return;
         String value = url.trim();
@@ -650,7 +689,8 @@ public final class Store {
             changed(false);
             return;
         }
-        Source source = new Source(value, true, false);
+        Source source =
+                new Source(value, new SubscriptionVisibility(true, true), previouslyLegacy(value));
         if (sources.containsKey(source.key)) {
             subscriptionAddError = "That podcast is already in your subscriptions.";
             changed(false);
@@ -694,8 +734,9 @@ public final class Store {
                 namespace(
                         source, Feed.parse(new ByteArrayInputStream(response.bytes), response.url));
         synchronized (this) {
-            if (!adding && !source.active)
-                return; // The owner may have switched it off during the request.
+            if (!adding && (sources.get(source.key) != source || !source.visibility.any()))
+                return; // The subscription may have been removed or switched off during the
+                        // request.
             String seenKey = source.legacy ? "seen" : "seen:" + source.key;
             String newestKey = source.legacy ? "newest" : "newest:" + source.key;
             boolean baseline = adding || !preferences.contains(seenKey);
@@ -909,7 +950,12 @@ public final class Store {
 
     public synchronized String subscriptionName(String key) {
         Source source = sources.get(key);
-        return source == null ? "Podcast" : sourceName(source);
+        if (source != null) return sourceName(source);
+        String alias =
+                app.getSharedPreferences("show_labels", Context.MODE_PRIVATE).getString(key, "");
+        return alias == null || alias.trim().isEmpty()
+                ? preferences.getString("subTitle:" + key, "Podcast")
+                : alias;
     }
 
     public void refreshDownloadCatalog() {
@@ -991,8 +1037,12 @@ public final class Store {
             File f = artFile(url);
             if (f != null) return f;
         }
-        Feed f = feed;
-        if (f != null && !ep.artworkUrls.contains(f.artwork)) return artFile(f.artwork);
+        String cover;
+        synchronized (this) {
+            Feed owner = catalogs.get(episodeSubscriptionKey(ep.id));
+            cover = owner == null ? "" : owner.artwork;
+        }
+        if (!ep.artworkUrls.contains(cover)) return artFile(cover);
         return null;
     }
 

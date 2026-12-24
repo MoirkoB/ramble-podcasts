@@ -30,6 +30,7 @@ import app.ramblepodcast.artwork.ArtworkBitmaps;
 import app.ramblepodcast.data.Feed;
 import app.ramblepodcast.data.StableIds;
 import app.ramblepodcast.data.Store;
+import app.ramblepodcast.data.SubscriptionVisibility.Surface;
 import app.ramblepodcast.ui.player.CommentChapters;
 
 import java.io.InputStream;
@@ -230,13 +231,12 @@ public final class PlaybackSmoke extends Instrumentation {
         check(
                 !store.hasFeed()
                         || store.subscriptions().stream()
-                                .filter(subscription -> subscription.active)
+                                .filter(subscription -> subscription.visibility.any())
                                 .findFirst()
                                 .map(subscription -> fixtureKey.equals(subscription.key))
                                 .orElse(false),
                 "Refusing to overwrite an existing subscription");
         request(fixture, "reset");
-        store.setAutoScan(false);
         store.setAutoDownload(false);
         store.setWifiOnly(false);
         store.setAutoDelete(false);
@@ -474,7 +474,7 @@ public final class PlaybackSmoke extends Instrumentation {
                                             media, MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)),
                     3000,
                     "Clearing the alias updates the current car metadata without reopening the"
-                        + " app");
+                            + " app");
             check(
                     media.getMetadata().getString(MediaMetadata.METADATA_KEY_MEDIA_URI) == null,
                     "No media URI on session");
@@ -538,11 +538,10 @@ public final class PlaybackSmoke extends Instrumentation {
                             && !store.listened(first.id),
                     "Dismissal preserved the listening position and unplayed state");
 
-            carAction(compat, downloadAction, first.id);
             await(
                     () -> store.downloaded(first.id),
                     35_000,
-                    "DownloadManager completed the audio file");
+                    "Playing the stream also downloaded its audio");
             check(
                     "file".equals(store.audioUri(first).getScheme()),
                     "Resolved source prefers local downloaded file");
@@ -587,6 +586,7 @@ public final class PlaybackSmoke extends Instrumentation {
             store.setAutoDownload(true);
             refresh(store);
             for (Feed.Episode existing : store.feed.episodes) {
+                if (existing.id.equals(second.id)) continue;
                 check(
                         store.downloadState(existing.id) == Store.NONE,
                         "Enabling auto-download did not queue existing episodes");
@@ -607,7 +607,7 @@ public final class PlaybackSmoke extends Instrumentation {
                     35_000,
                     "New release downloaded automatically");
             for (Feed.Episode other : store.feed.episodes) {
-                if (!newest.id.equals(other.id)) {
+                if (!newest.id.equals(other.id) && !second.id.equals(other.id)) {
                     check(
                             store.downloadState(other.id) == Store.NONE,
                             "Backlog and older archive addition left alone");
@@ -719,6 +719,43 @@ public final class PlaybackSmoke extends Instrumentation {
                 store.position(id) == 2500 && store.listened(id) && id.equals(store.lastId()),
                 "Playback progress unchanged");
         check("My old alias".equals(store.episodeShowName(id)), "Custom show alias retained");
+        store.removeSubscription(key.toString());
+        check(
+                !store.hasFeed() && store.listened(id) && store.position(id) == 2500,
+                "Removing a migrated podcast keeps its history");
+        store.addSubscription(fixture.toString());
+        await(
+                () -> !store.addingSubscription && store.find(id) != null,
+                20_000,
+                "Re-added migrated podcast keeps the original episode IDs");
+        check(
+                store.listened(id) && store.position(id) == 2500,
+                "Legacy listening history survives re-subscription");
+
+        // Simulate fresh preferences after exporting a removed feed. This test runs
+        // only on the disposable legacy migration fixture, never a personal library.
+        store.removeSubscription(key.toString());
+        byte[] backup = store.exportBackup();
+        check(
+                !new String(backup, java.nio.charset.StandardCharsets.UTF_8)
+                        .contains(fixture.toString()),
+                "Removed feed URL is not included in the exported backup");
+        check(prefs.edit().clear().commit(), "Clear fixture preferences");
+        check(
+                !store.listened(id) && store.position(id) == 0,
+                "No listening history remains before restore");
+        check(
+                store.restoreBackup(new java.io.ByteArrayInputStream(backup)) == 0
+                        && !store.hasFeed(),
+                "Restoring history does not recreate a removed subscription");
+        store.addSubscription(fixture.toString());
+        await(
+                () -> !store.addingSubscription && store.find(id) != null,
+                20_000,
+                "Restore and re-add preserve legacy episode IDs");
+        check(
+                store.listened(id) && store.position(id) == 2500,
+                "Portable backup preserves removed legacy feed history");
     }
 
     private boolean multiOnly() {
@@ -755,13 +792,28 @@ public final class PlaybackSmoke extends Instrumentation {
                         && store.listened(first.id)
                         && !store.listened(other.id),
                 "Existing episode data and separate source alias");
-        exercisePodcastSpeeds(context, store, first, other);
         check(
                 store.downloadState(other.id) == Store.NONE,
                 "Adding a feed did not download its backlog");
         check(store.download(other), "Manual download queued");
         await(() -> store.downloaded(other.id), 35_000, "Second-feed download completed");
-        store.setSubscriptionActive(second.key, false);
+        exercisePodcastSpeeds(context, store, first, other);
+        store.setSubscriptionActive(second.key, Surface.PHONE, false);
+        check(
+                store.feed.episodes.size() == 47
+                        && store.carFeed.episodes.size() == 94
+                        && store.findVisible(other.id, Surface.PHONE) == null
+                        && store.findVisible(other.id, Surface.CAR) != null,
+                "Phone visibility does not disable the car subscription");
+        store.setSubscriptionActive(second.key, Surface.PHONE, true);
+        store.setSubscriptionActive(second.key, Surface.CAR, false);
+        check(
+                store.feed.episodes.size() == 94
+                        && store.carFeed.episodes.size() == 47
+                        && store.findVisible(other.id, Surface.PHONE) != null
+                        && store.findVisible(other.id, Surface.CAR) == null,
+                "Car visibility does not disable the phone subscription");
+        store.setSubscriptionActive(second.key, Surface.PHONE, false);
         check(
                 store.activeSubscriptionCount() == 1
                         && store.feed.episodes.size() == 47
@@ -775,6 +827,28 @@ public final class PlaybackSmoke extends Instrumentation {
                                                 && it.bytes > 0
                                                 && "My second feed".equals(it.showName)),
                 "Inactive feed download still visible with its size");
+        store.setListened(other.id, true);
+        store.removeSubscription(second.key);
+        check(
+                store.subscriptions().stream().noneMatch(it -> second.key.equals(it.key))
+                        && store.find(other.id) == null
+                        && store.listened(other.id)
+                        && store.savedEpisodes().stream()
+                                .anyMatch(
+                                        it ->
+                                                other.id.equals(it.id)
+                                                        && "My second feed".equals(it.showName)),
+                "Removing a subscription preserves listening history and downloaded audio");
+        store.addSubscription(
+                fixture.buildUpon().path("/feed-alt.xml").clearQuery().build().toString());
+        await(
+                () -> !store.addingSubscription && store.find(other.id) != null,
+                20_000,
+                "Re-added podcast uses the same episode identity");
+        check(
+                store.listened(other.id) && store.downloaded(other.id),
+                "Re-added podcast restores history and downloads");
+        store.removeSubscription(second.key);
         store.removeDownload(other.id);
         await(
                 () -> store.savedEpisodes().stream().noneMatch(it -> other.id.equals(it.id)),
@@ -849,8 +923,7 @@ public final class PlaybackSmoke extends Instrumentation {
         Feed.Episode hidden = store.feed.episodes.get(1);
         Feed.Episode next = store.feed.episodes.get(0);
         MediaController.TransportControls controls = media.getTransportControls();
-        store.setAutoPlayNext(true);
-        store.setDownloadOnPlay(true);
+
         store.publishPhonePlaybackOrder(List.of(first.id, next.id));
         try {
             controls.prepareFromMediaId(first.id, null);
@@ -890,7 +963,6 @@ public final class PlaybackSmoke extends Instrumentation {
                     12000,
                     "End of visible list doesn’t wrap");
 
-            store.setDownloadOnPlay(false);
             store.setListened(first.id, false);
             store.setListened(hidden.id, false);
             // Keep the car fixture to two unplayed episodes so the expected first row is known.
@@ -922,13 +994,12 @@ public final class PlaybackSmoke extends Instrumentation {
                                     && hasState(media, PlaybackState.STATE_PLAYING),
                     15000,
                     "Car follows the selected podcast toward the newer episode");
-            check(
-                    store.downloadState(hidden.id) == Store.NONE,
-                    "Switching download on play off stops automatic downloads");
+            await(
+                    () -> store.downloaded(hidden.id),
+                    35_000,
+                    "Streaming from Android Auto also downloads the episode");
         } finally {
             controls.stop();
-            store.setAutoPlayNext(false);
-            store.setDownloadOnPlay(false);
         }
     }
 

@@ -1,3 +1,5 @@
+<img src="docs/ramble.svg" alt="Ramble icon" width="96" height="96">
+
 # Ramble
 
 Ramble is a podcast player for Android, with a focus on simplicity, foldable phones and Android Auto.
@@ -5,7 +7,7 @@ Ramble is a podcast player for Android, with a focus on simplicity, foldable pho
 ## Features
 
 - RSS subscriptions, including private feeds, and OPML import/export.
-- Unplayed episodes, oldest first, across all active podcasts or one podcast at a time.
+- Unplayed episodes, oldest first, across all active podcasts or one podcast at a time. Choose which podcasts appear on your phone and in the car.
 - Streaming, offline downloads, automatic downloads and per-podcast playback speed.
 - Episode chapters, including JSON and YouTube comment imports.
 - Compact and dual-pane layouts for foldable screens.

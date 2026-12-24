@@ -5,7 +5,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <queries><package android:name="com.google.android.projection.gearhead"/><package android:name="com.google.android.googlequicksearchbox"/></queries>
-    <application android:allowBackup="false" android:dataExtractionRules="@xml/private_data" android:label="@string/app_name" android:icon="@mipmap/ic_rumble"
+    <application android:allowBackup="false" android:dataExtractionRules="@xml/private_data" android:label="@string/app_name" android:icon="@mipmap/ic_ramble"
         android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false" android:appCategory="audio">
         <activity android:name="app.ramblepodcast.MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

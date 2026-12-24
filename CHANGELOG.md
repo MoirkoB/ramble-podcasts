@@ -1,5 +1,25 @@
 # Changes
 
+## 1.5.14
+
+- Preserve the original identity of removed migrated podcasts in portable backups so re-adding the same feed retains listening history.
+- Shorten the podcast manager action to Remove.
+
+## 1.5.13
+
+- Move download location into Download manager.
+- Download episodes automatically when playback begins, subject to the Wi-Fi setting.
+- Simplify and reorder download settings.
+- Add confirmed podcast removal, preserving downloads and history.
+- Centre the caught-up message.
+- Rename the remaining launcher resources to Ramble.
+
+## 1.5.12
+
+- Add a podcast manager with separate phone and car visibility.
+- Always check for episodes, continue playback within the same podcast and use episode artwork colours.
+- Move the unfolded player side-swap control into the player.
+
 ## 1.5.11
 
 - Rename the code namespace to `app.ramblepodcast` and organise packages by responsibility.

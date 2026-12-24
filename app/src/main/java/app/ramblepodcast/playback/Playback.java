@@ -47,6 +47,7 @@ import app.ramblepodcast.artwork.ArtworkBitmaps;
 import app.ramblepodcast.artwork.ArtworkProvider;
 import app.ramblepodcast.data.Feed;
 import app.ramblepodcast.data.Store;
+import app.ramblepodcast.data.SubscriptionVisibility.Surface;
 import app.ramblepodcast.data.sync.ListeningSync;
 
 import java.util.ArrayList;
@@ -188,7 +189,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                         }
                     } else {
                         restoreLastItem();
-                        if (current == null && store.feed != null)
+                        if (current == null && (store.feed != null || store.carFeed != null))
                             publish(PlaybackState.STATE_NONE, null);
                     }
                     refreshBrowse();
@@ -255,7 +256,9 @@ public final class Playback extends MediaBrowserServiceCompat {
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
         if (!CarClients.allows(this, clientPackageName, clientUid)) return null;
-        if (store.feed == null && store.hasFeed() && !requestedInitialRefresh) {
+        if (store.carFeed == null
+                && store.visibleSubscriptionCount(Surface.CAR) > 0
+                && !requestedInitialRefresh) {
             requestedInitialRefresh = true;
             store.refresh();
         }
@@ -278,7 +281,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         final int actionLimit = browserActionLimit();
         if (RECENT.equals(parentId)) {
-            Feed.Episode recent = store.find(store.lastId());
+            Feed.Episode recent = store.findVisible(store.lastId(), Surface.CAR);
             result.sendResult(
                     recent == null
                             ? Collections.emptyList()
@@ -312,7 +315,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         CarBrowseRoute show = CarBrowseRoute.parseShow(itemId);
         if (show != null && show.offset == 0) {
             for (Store.Subscription source : store.subscriptions()) {
-                if (source.active && source.key.equals(show.showKey)) {
+                if (source.visibility.car && source.key.equals(show.showKey)) {
                     result.sendResult(carLibrary.showFolder(source));
                     return;
                 }
@@ -320,7 +323,7 @@ public final class Playback extends MediaBrowserServiceCompat {
             result.sendResult(null);
             return;
         }
-        Feed.Episode episode = store.find(PlaybackOrder.episodeId(itemId));
+        Feed.Episode episode = store.findVisible(PlaybackOrder.episodeId(itemId), Surface.CAR);
         if (episode == null) {
             result.sendResult(null);
             return;
@@ -364,7 +367,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                         ? null
                         : extras.getString(
                                 MediaConstants.EXTRAS_KEY_CUSTOM_BROWSER_ACTION_MEDIA_ITEM_ID);
-        Feed.Episode episode = id == null ? null : store.find(PlaybackOrder.episodeId(id));
+        Feed.Episode episode = store.findVisible(PlaybackOrder.episodeId(id), Surface.CAR);
         if (episode == null) {
             result.sendError(actionReply(null, "Episode unavailable."));
             return;
@@ -394,17 +397,34 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
     }
 
-    private List<Feed.Episode> list() {
-        Feed feed = store.feed;
+    private List<Feed.Episode> list(Surface surface) {
+        Feed feed = surface == Surface.CAR ? store.carFeed : store.feed;
         return feed == null ? Collections.emptyList() : feed.episodes;
+    }
+
+    private Surface playbackSurface() {
+        if (continuationScope != null) {
+            return PlaybackOrder.PHONE.equals(continuationScope) ? Surface.PHONE : Surface.CAR;
+        }
+        if (current != null && store.findVisible(current.id, Surface.PHONE) == null)
+            return Surface.CAR;
+        return Surface.PHONE;
+    }
+
+    private Surface controllerSurface() {
+        return session.getCurrentControllerInfo().getUid() == android.os.Process.myUid()
+                ? Surface.PHONE
+                : Surface.CAR;
     }
 
     private final class Controls extends MediaSession.Callback {
         @Override
         public void onPlay() {
-            if (session.getCurrentControllerInfo().getUid() == android.os.Process.myUid())
+            Surface surface = controllerSurface();
+            if (surface == Surface.PHONE
+                    && (current == null || store.findVisible(current.id, surface) != null))
                 continuationScope = PlaybackOrder.PHONE;
-            playResume();
+            playResume(surface);
         }
 
         @Override
@@ -563,15 +583,16 @@ public final class Playback extends MediaBrowserServiceCompat {
         publish(PlaybackState.STATE_PAUSED, null);
     }
 
-    private Feed.Episode resumeCandidate() {
-        Feed.Episode last = store.find(store.lastId());
+    private Feed.Episode resumeCandidate(Surface surface) {
+        Feed.Episode last = store.findVisible(store.lastId(), surface);
         if (last != null && !store.listened(last.id)) return last;
-        for (Feed.Episode episode : list()) if (!store.listened(episode.id)) return episode;
-        return list().isEmpty() ? null : list().get(0);
+        List<Feed.Episode> episodes = list(surface);
+        for (Feed.Episode episode : episodes) if (!store.listened(episode.id)) return episode;
+        return episodes.isEmpty() ? null : episodes.get(0);
     }
 
-    private void playResume() {
-        afterSync(this::playResumeLocal);
+    private void playResume(Surface surface) {
+        afterSync(() -> playResumeLocal(surface));
     }
 
     private void afterSync(Runnable play) {
@@ -601,7 +622,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                 && playbackSyncRevision != store.remoteProgressRevision(episode.id);
     }
 
-    private void playResumeLocal() {
+    private void playResumeLocal(Surface surface) {
         if (current != null) {
             if (remotePositionChanged(current)) {
                 choose(current, true);
@@ -616,22 +637,24 @@ public final class Playback extends MediaBrowserServiceCompat {
             }
             return;
         }
-        choose(resumeCandidate(), true);
+        choose(resumeCandidate(surface), true);
     }
 
     private void search(String query, boolean play) {
         continuationScope = null;
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        Feed feed = store.feed;
+        Surface surface = controllerSurface();
+        Feed feed = surface == Surface.CAR ? store.carFeed : store.feed;
         if (needle.isEmpty()
-                || store.showName().toLowerCase(Locale.ROOT).equals(needle)
+                || store.showName(surface).toLowerCase(Locale.ROOT).equals(needle)
                 || (feed != null && feed.title.toLowerCase(Locale.ROOT).equals(needle))) {
-            if (play) playResume();
-            else choose(resumeCandidate(), false);
+            if (play && current != null && store.findVisible(current.id, surface) != null)
+                playResume(surface);
+            else choose(resumeCandidate(surface), play);
             return;
         }
         Feed.Episode partial = null;
-        for (Feed.Episode episode : list()) {
+        for (Feed.Episode episode : list(surface)) {
             String title = episode.title.toLowerCase(Locale.ROOT);
             if (title.equals(needle)) {
                 choose(episode, play);
@@ -643,12 +666,13 @@ public final class Playback extends MediaBrowserServiceCompat {
         choose(partial, play);
     }
 
-    private boolean isUnplayedAvailable(String id) {
-        return store.find(id) != null && !store.listened(id);
+    private boolean isUnplayedAvailable(String id, Surface surface) {
+        return store.findVisible(id, surface) != null && !store.listened(id);
     }
 
     private Feed.Episode adjacentEpisode(boolean next) {
         if (current == null) return null;
+        Surface surface = playbackSurface();
         List<String> order =
                 PlaybackOrder.PHONE.equals(continuationScope)
                         ? store.phonePlaybackOrder()
@@ -660,21 +684,22 @@ public final class Playback extends MediaBrowserServiceCompat {
                 && store.listened(current.id)) {
             Set<String> visible = new HashSet<>(order);
             List<String> anchored = new ArrayList<>();
-            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list())) {
+            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list(surface))) {
                 if (episode.id.equals(current.id) || visible.contains(episode.id))
                     anchored.add(episode.id);
             }
             order = anchored;
         } else if (continuationScope == null || order == null) {
             List<String> unplayed = new ArrayList<>();
-            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list())) {
-                if (episode.id.equals(current.id) || isUnplayedAvailable(episode.id))
+            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list(surface))) {
+                if (episode.id.equals(current.id) || isUnplayedAvailable(episode.id, surface))
                     unplayed.add(episode.id);
             }
             order = unplayed;
         }
         return store.find(
-                PlaybackOrder.adjacent(order, current.id, next, this::isUnplayedAvailable));
+                PlaybackOrder.adjacent(
+                        order, current.id, next, id -> isUnplayedAvailable(id, surface)));
     }
 
     private void skip(boolean next) {
@@ -689,18 +714,35 @@ public final class Playback extends MediaBrowserServiceCompat {
     private void chooseAt(String mediaId, boolean play, Bundle extras) {
         long offset = extras == null ? -1 : extras.getLong("startMs", -1);
         String id = PlaybackOrder.episodeId(mediaId);
-        Feed.Episode episode = store.find(id);
+        String carScope = PlaybackOrder.scopeOf(mediaId);
+        Surface surface = carScope != null ? Surface.CAR : controllerSurface();
+        Feed.Episode episode = store.findVisible(id, surface);
+        // Existing playback can be controlled on the phone even when its show is car-only.
+        if (episode == null
+                && carScope == null
+                && surface == Surface.PHONE
+                && current != null
+                && current.id.equals(id)) episode = current;
         if (episode != null) {
-            String carScope = PlaybackOrder.scopeOf(mediaId);
             if (carScope != null) {
                 continuationScope = carScope;
                 pinnedCarOrder = carLibrary.playbackOrder(carScope);
-            } else if (session.getCurrentControllerInfo().getUid() == android.os.Process.myUid())
+            } else if (surface == Surface.PHONE && store.findVisible(id, surface) != null)
                 continuationScope = PlaybackOrder.PHONE;
             else if (current == null || !current.id.equals(id)) continuationScope = null;
         }
         if (play && offset < 0) {
-            afterSync(() -> choose(episode, true));
+            Feed.Episode selected = episode;
+            afterSync(
+                    () -> {
+                        // A subscription may be disabled during the short sync wait.
+                        Feed.Episode visible = store.findVisible(id, surface);
+                        if (visible == null
+                                && surface == Surface.PHONE
+                                && current != null
+                                && current.id.equals(id)) visible = selected;
+                        choose(visible, true);
+                    });
             return;
         }
         pendingPlay++;
@@ -1003,30 +1045,27 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void maybeDownloadPlayingEpisode() {
-        if (!streamingSource
-                || current == null
-                || playbackDownloadRequested
-                || !store.downloadOnPlay()) return;
+        if (!streamingSource || current == null || playbackDownloadRequested) return;
         playbackDownloadRequested = true;
         Feed.Episode episode = current;
         java.util.concurrent.atomic.AtomicBoolean completion = finishedPlaybackDownload;
         browserWorker.execute(
                 () -> {
                     synchronized (store) {
-                        if (store.downloadOnPlay() && !(store.autoDelete() && completion.get()))
-                            store.download(episode);
+                        if (!(store.autoDelete() && completion.get())) store.download(episode);
                     }
                 });
     }
 
     private Feed.Episode autoNext() {
-        if (current == null || !wanted || !store.autoPlayNext() || continuationScope == null)
-            return null;
+        if (current == null || !wanted || continuationScope == null) return null;
         String scope = continuationScope;
         boolean phone = PlaybackOrder.PHONE.equals(scope);
         List<String> order = phone ? store.phonePlaybackOrder() : pinnedCarOrder;
         if (order == null) return null;
-        Predicate<String> available = this::isUnplayedAvailable;
+        Surface surface = phone ? Surface.PHONE : Surface.CAR;
+        if (store.findVisible(current.id, surface) == null) return null;
+        Predicate<String> available = id -> isUnplayedAvailable(id, surface);
         if (!phone) {
             return store.find(
                     PlaybackOrder.immediateNext(
@@ -1369,7 +1408,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         String action = intent.getAction();
         if (TOGGLE.equals(action)) {
             if (wanted || state == PlaybackState.STATE_PLAYING) pause(false);
-            else playResume();
+            else playResume(playbackSurface());
         } else if (BACK.equals(action)) {
             seek(position() - 15_000L);
         } else if (FORWARD.equals(action)) {

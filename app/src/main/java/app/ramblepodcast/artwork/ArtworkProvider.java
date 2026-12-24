@@ -33,7 +33,7 @@ public final class ArtworkProvider extends ContentProvider {
 
     public static Uri showUri(Context context, Store.Subscription subscription) {
         if (subscription != null
-                && subscription.active
+                && subscription.visibility.car
                 && !subscription.artwork.isEmpty()
                 && CarBrowseRoute.validKey(subscription.key)) {
             return new Uri.Builder()

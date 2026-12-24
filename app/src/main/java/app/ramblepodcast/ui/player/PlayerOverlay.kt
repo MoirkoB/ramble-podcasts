@@ -35,7 +35,6 @@ internal fun PlayerOverlay(
     detailTravel: Float,
     docked: Boolean,
     miniProgress: Float?,
-    artworkColors: Boolean,
     commentPickerVisible: Boolean,
     snack: SnackbarHostState,
     scope: kotlinx.coroutines.CoroutineScope,
@@ -95,7 +94,7 @@ internal fun PlayerOverlay(
         ) {
             Box(Modifier.fillMaxSize()) {
                 key(expanded.id) {
-                    EpisodeArtworkTheme(store, expanded, artworkColors) {
+                    EpisodeArtworkTheme(store, expanded) {
                         Scaffold(
                             modifier =
                                 Modifier.fillMaxSize().graphicsLayer {

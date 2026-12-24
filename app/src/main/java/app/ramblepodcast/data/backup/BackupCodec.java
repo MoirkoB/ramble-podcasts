@@ -2,6 +2,8 @@ package app.ramblepodcast.data.backup;
 
 import android.content.SharedPreferences;
 
+import app.ramblepodcast.data.StableIds;
+import app.ramblepodcast.data.SubscriptionVisibility;
 import app.ramblepodcast.playback.PodcastSpeed;
 
 import org.json.JSONArray;
@@ -36,25 +38,27 @@ public final class BackupCodec {
             Collections.unmodifiableSet(
                     new HashSet<>(
                             Arrays.asList(
-                                    "scan",
                                     "autoDownload",
                                     "wifi",
                                     "autoDelete",
-                                    "episodeArtworkColors",
                                     "swapUnfoldedPlayer",
-                                    "openPlayerOnLaunch",
-                                    "autoPlayNext",
-                                    "downloadOnPlay")));
+                                    "openPlayerOnLaunch")));
 
     public static final class FeedRecord {
         public final String url, title, alias;
-        public final boolean active, legacy;
+        public final SubscriptionVisibility visibility;
+        public final boolean legacy;
 
-        public FeedRecord(String url, String title, String alias, boolean active, boolean legacy) {
+        public FeedRecord(
+                String url,
+                String title,
+                String alias,
+                SubscriptionVisibility visibility,
+                boolean legacy) {
             this.url = url;
             this.title = title;
             this.alias = alias;
-            this.active = active;
+            this.visibility = visibility;
             this.legacy = legacy;
         }
     }
@@ -62,12 +66,22 @@ public final class BackupCodec {
     public static final class Document {
         public final List<FeedRecord> feeds;
         public final Map<String, Object> library, player;
+        public final String detachedLegacyKey;
 
         public Document(
                 List<FeedRecord> feeds, Map<String, Object> library, Map<String, Object> player) {
+            this(feeds, library, player, "");
+        }
+
+        public Document(
+                List<FeedRecord> feeds,
+                Map<String, Object> library,
+                Map<String, Object> player,
+                String detachedLegacyKey) {
             this.feeds = feeds;
             this.library = library;
             this.player = player;
+            this.detachedLegacyKey = detachedLegacyKey;
         }
     }
 
@@ -78,13 +92,14 @@ public final class BackupCodec {
             JSONArray feeds = new JSONArray();
             for (FeedRecord f : backup.feeds)
                 feeds.put(
-                        new JSONObject()
-                                .put("url", f.url)
-                                .put("title", f.title)
-                                .put("alias", f.alias)
-                                .put("active", f.active)
-                                .put("legacy", f.legacy));
-            byte[] data =
+                        f.visibility.write(
+                                new JSONObject()
+                                        .put("url", f.url)
+                                        .put("title", f.title)
+                                        .put("alias", f.alias)
+                                        .put("legacy", f.legacy)));
+            validateDetachedLegacyKey(backup.detachedLegacyKey, backup.feeds);
+            JSONObject root =
                     new JSONObject()
                             .put("format", FORMAT)
                             .put("version", VERSION)
@@ -92,9 +107,10 @@ public final class BackupCodec {
                             .put("library", object(backup.library))
                             // Keep the empty field for compatibility with older Ramble versions.
                             .put("episodeList", new JSONObject())
-                            .put("player", object(backup.player))
-                            .toString()
-                            .getBytes(StandardCharsets.UTF_8);
+                            .put("player", object(backup.player));
+            if (!backup.detachedLegacyKey.isEmpty())
+                root.put("detachedLegacyKey", backup.detachedLegacyKey);
+            byte[] data = root.toString().getBytes(StandardCharsets.UTF_8);
             if (data.length > LIMIT) throw new IOException("Backup is too large.");
             return data;
         } catch (JSONException bad) {
@@ -144,15 +160,35 @@ public final class BackupCodec {
                                 url,
                                 clean(f.optString("title"), 220),
                                 clean(f.optString("alias"), 100),
-                                f.getBoolean("active"),
+                                SubscriptionVisibility.read(f, f.getBoolean("active")),
                                 old));
             }
+            String detachedLegacyKey = "";
+            if (root.has("detachedLegacyKey")) {
+                Object value = root.get("detachedLegacyKey");
+                if (!(value instanceof String) || ((String) value).isEmpty())
+                    throw new IOException("This backup has an invalid old subscription ID.");
+                detachedLegacyKey = (String) value;
+            }
+            validateDetachedLegacyKey(detachedLegacyKey, feeds);
             return new Document(
                     feeds,
                     filterObject(root.getJSONObject("library"), "library"),
-                    filterObject(root.getJSONObject("player"), "player"));
+                    filterObject(root.getJSONObject("player"), "player"),
+                    detachedLegacyKey);
         } catch (JSONException | StackOverflowError bad) {
             throw new IOException("Couldn’t read this Ramble backup.", bad);
+        }
+    }
+
+    private static void validateDetachedLegacyKey(String key, List<FeedRecord> feeds)
+            throws IOException {
+        if (key.isEmpty()) return;
+        if (!key.matches("[0-9a-f]{64}"))
+            throw new IOException("This backup has an invalid old subscription ID.");
+        for (FeedRecord feed : feeds) {
+            if (feed.legacy || key.equals(StableIds.hash(feed.url)))
+                throw new IOException("This backup has conflicting old subscription IDs.");
         }
     }
 

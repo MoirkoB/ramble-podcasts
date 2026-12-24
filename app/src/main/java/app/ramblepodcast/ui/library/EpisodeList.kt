@@ -129,9 +129,9 @@ internal fun NoActivePodcasts(modifier: Modifier, onManage: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("No active podcasts", style = MaterialTheme.typography.headlineSmall)
+            Text("No podcasts on this phone", style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Turn on a podcast to see its episodes.",
+                "Enable a podcast in the phone column.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Button(onClick = onManage) { Text("Manage podcasts") }
@@ -184,13 +184,18 @@ internal fun EpisodeList(
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-            if (episodes.isEmpty() && !refreshing)
+            if (episodes.isEmpty() && !refreshing && error.isEmpty())
                 item {
-                    Text(
-                        emptyMessage,
-                        Modifier.padding(12.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                    Box(
+                        Modifier.fillParentMaxSize().padding(24.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            emptyMessage,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                    }
                 }
             items(episodes, key = { it.id }) { ep ->
                 EpisodeRow(
