@@ -3,7 +3,6 @@
 package app.singleshow.podcast
 
 import android.annotation.SuppressLint
-import android.net.Uri
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -25,6 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.coroutines.resume
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -195,10 +196,10 @@ internal fun CommentChaptersScreen(
                                     error = "Enter a YouTube @handle, or leave it blank."
                                 else -> {
                                     if (podcastKey.isNotBlank()) {
-                                        val edit = authorPreferences.edit()
-                                        if (handle.isEmpty()) edit.remove(podcastKey)
-                                        else edit.putString(podcastKey, handle)
-                                        edit.apply()
+                                        authorPreferences.edit {
+                                            if (handle.isEmpty()) remove(podcastKey)
+                                            else putString(podcastKey, handle)
+                                        }
                                     }
                                     activeAuthor = handle
                                     error = ""
@@ -376,7 +377,7 @@ private fun CommentBrowser(
             if (!failed && android.os.SystemClock.elapsedRealtime() - started >= 12_000)
                 timedOut = true
             val current = view.url
-            if (current != null && CommentChapters.youtubeHost(Uri.parse(current).host)) {
+            if (current != null && CommentChapters.youtubeHost(current.toUri().host)) {
                 val result =
                     withTimeoutOrNull(1800) {
                         evaluateComment(
@@ -404,7 +405,7 @@ private fun CommentBrowser(
 
     fun chooseComment() {
         val view = browser ?: return
-        if (!CommentChapters.youtubeHost(view.url?.let { Uri.parse(it).host })) {
+        if (!CommentChapters.youtubeHost(view.url?.toUri()?.host)) {
             chooseError = "Open the comments on the video first."
             return
         }

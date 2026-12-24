@@ -11,8 +11,8 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "app.singleshow.podcast.PlaybackSmoke"
-        versionCode = 38
-        versionName = "1.5.6"
+        versionCode = 42
+        versionName = "1.5.10"
     }
     buildTypes {
         release {
@@ -29,7 +29,7 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.11.0")
     implementation("androidx.media:media:1.7.1")
     implementation("androidx.compose.material3:material3:1.4.0")
-    implementation("androidx.core:core:1.17.0")
+    implementation("androidx.core:core-ktx:1.17.0")
     implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")

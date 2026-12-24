@@ -41,7 +41,6 @@ public final class BackupCodecTest {
                                 new BackupCodec.FeedRecord(
                                         "https://example.net/other", "Second", "", false, false)),
                         BackupCodec.filter(library, "library"),
-                        Map.of("status_filter", 2, "downloaded_only", true),
                         Collections.singletonMap("speed", 1.15f));
         byte[] encoded = BackupCodec.write(original);
         String json = new String(encoded, StandardCharsets.UTF_8);
@@ -55,38 +54,28 @@ public final class BackupCodecTest {
         assertEquals("My show", decoded.feeds.get(0).alias);
         assertEquals(original.feeds.get(0).url, decoded.feeds.get(0).url);
         assertEquals(original.library, decoded.library);
-        assertEquals(original.list, decoded.list);
+        assertEquals(0, new org.json.JSONObject(json).getJSONObject("episodeList").length());
         assertEquals(1.15f, (Float) decoded.player.get("speed"), 0f);
     }
 
     @Test
-    public void legacySortIsIgnoredAndInProgressBecomesUnplayed() {
-        assertEquals(
-                Map.of("status_filter", 1, "downloaded_only", true),
-                BackupCodec.filter(
-                        Map.of(
-                                "sort",
-                                "size",
-                                "ascending",
-                                false,
-                                "status_filter",
-                                3,
-                                "downloaded_only",
-                                true),
-                        "list"));
-    }
-
-    @Test
-    public void olderBackupRestoresInProgressAsUnplayed() throws Exception {
-        BackupCodec.Document old =
-                new BackupCodec.Document(
-                        Collections.emptyList(),
-                        Collections.emptyMap(),
-                        Map.of("status_filter", 3, "downloaded_only", true),
-                        Collections.emptyMap());
-        BackupCodec.Document decoded =
-                BackupCodec.read(new ByteArrayInputStream(BackupCodec.write(old)));
-        assertEquals(Map.of("status_filter", 1, "downloaded_only", true), decoded.list);
+    public void olderBackupIgnoresListPreferencesButKeepsProgress() throws Exception {
+        org.json.JSONObject old = new org.json.JSONObject()
+                .put("format", BackupCodec.FORMAT)
+                .put("version", BackupCodec.VERSION)
+                .put("feeds", new org.json.JSONArray())
+                .put("library", new org.json.JSONObject()
+                        .put("played:rss:example", true).put("pos:rss:example", 1500))
+                .put("episodeList", new org.json.JSONObject()
+                        .put("show_all", true).put("status_filter", 0).put("downloaded_only", true))
+                .put("player", new org.json.JSONObject());
+        BackupCodec.Document decoded = BackupCodec.read(new ByteArrayInputStream(
+                old.toString().getBytes(StandardCharsets.UTF_8)));
+        assertEquals(true, decoded.library.get("played:rss:example"));
+        assertEquals(1500L, decoded.library.get("pos:rss:example"));
+        org.json.JSONObject rewritten = new org.json.JSONObject(
+                new String(BackupCodec.write(decoded), StandardCharsets.UTF_8));
+        assertEquals(0, rewritten.getJSONObject("episodeList").length());
     }
 
     @Test
@@ -100,7 +89,6 @@ public final class BackupCodecTest {
         BackupCodec.Document original =
                 new BackupCodec.Document(
                         Collections.emptyList(),
-                        Collections.emptyMap(),
                         Collections.emptyMap(),
                         BackupCodec.filter(speeds, "player"));
         BackupCodec.Document decoded =
@@ -132,8 +120,7 @@ public final class BackupCodecTest {
                                                 .getBytes(StandardCharsets.UTF_8))));
         assertTrue(BackupCodec.filter(Collections.singletonMap("speed", 99), "player").isEmpty());
         assertTrue(
-                BackupCodec.filter(Collections.singletonMap("status_filter", 99), "list")
-                        .isEmpty());
+                BackupCodec.filter(Collections.singletonMap("show_all", true), "list").isEmpty());
         assertTrue(
                 BackupCodec.filter(Collections.singletonMap("pos:valid", -1), "library").isEmpty());
     }

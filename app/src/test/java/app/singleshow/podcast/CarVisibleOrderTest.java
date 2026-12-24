@@ -42,8 +42,7 @@ public final class CarVisibleOrderTest {
         Feed.Episode recent = episode("recent", "2026-01-01T00:00:00Z");
         Feed.Episode unknown = episode("unknown", "");
         List<Feed.Episode> input = Arrays.asList(unknown, recent, old);
-        assertEquals(Arrays.asList(old, recent, unknown), PlaybackOrder.dateOrder(input, false));
-        assertEquals(Arrays.asList(recent, old, unknown), PlaybackOrder.dateOrder(input, true));
+        assertEquals(Arrays.asList(old, recent, unknown), PlaybackOrder.oldestFirst(input));
         assertEquals(Arrays.asList(unknown, recent, old), input);
     }
 

@@ -1,9 +1,6 @@
 package app.singleshow.podcast;
 
-import static app.singleshow.podcast.CarEpisodeRoute.DOWNLOADS;
 import static app.singleshow.podcast.CarEpisodeRoute.EPISODES;
-import static app.singleshow.podcast.CarEpisodeRoute.PLAYED;
-import static app.singleshow.podcast.CarEpisodeRoute.UNPLAYED;
 import static app.singleshow.podcast.CarLibrary.CAR_DOWNLOAD;
 import static app.singleshow.podcast.CarLibrary.CAR_MARK_PLAYED;
 import static app.singleshow.podcast.CarLibrary.CAR_MARK_UNPLAYED;
@@ -44,7 +41,9 @@ import androidx.media.MediaBrowserServiceCompat;
 import androidx.media.MediaSessionManager.RemoteUserInfo;
 import androidx.media.utils.MediaConstants;
 
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -287,12 +286,11 @@ public final class Playback extends MediaBrowserServiceCompat {
             return;
         }
         if (loadedPages.size() < MAX_TRACKED_PAGES) loadedPages.add(parentId);
-        boolean trackOrder = page.unplayed() || store.autoPlayNext();
         result.detach();
         browserWorker.execute(
                 () -> {
                     List<MediaBrowserCompat.MediaItem> items =
-                            carLibrary.episodePage(page, actionLimit, trackOrder);
+                            carLibrary.episodePage(page, actionLimit);
                     if (items == null) return;
                     handler.post(
                             () -> {
@@ -381,15 +379,9 @@ public final class Playback extends MediaBrowserServiceCompat {
     private void refreshBrowse() {
         notifyChildrenChanged(RECENT);
         notifyChildrenChanged(EPISODES);
-        notifyChildrenChanged(DOWNLOADS);
-        notifyChildrenChanged(UNPLAYED);
-        notifyChildrenChanged(PLAYED);
         notifyChildrenChanged(CarPodcastRoute.PODCASTS);
         for (String id : loadedPages) {
             if (!EPISODES.equals(id)
-                    && !DOWNLOADS.equals(id)
-                    && !UNPLAYED.equals(id)
-                    && !PLAYED.equals(id)
                     && !CarPodcastRoute.PODCASTS.equals(id)) notifyChildrenChanged(id);
         }
     }
@@ -397,10 +389,6 @@ public final class Playback extends MediaBrowserServiceCompat {
     private List<Feed.Episode> list() {
         Feed feed = store.feed;
         return feed == null ? Collections.emptyList() : feed.episodes;
-    }
-
-    private String showTitle() {
-        return store.showName(store.feed);
     }
 
     private final class Controls extends MediaSession.Callback {
@@ -628,7 +616,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         String needle = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
         Feed feed = store.feed;
         if (needle.isEmpty()
-                || showTitle().toLowerCase(Locale.ROOT).equals(needle)
+                || store.showName().toLowerCase(Locale.ROOT).equals(needle)
                 || (feed != null && feed.title.toLowerCase(Locale.ROOT).equals(needle))) {
             if (play) playResume();
             else choose(resumeCandidate(), false);
@@ -647,25 +635,45 @@ public final class Playback extends MediaBrowserServiceCompat {
         choose(partial, play);
     }
 
-    private int currentIndex(List<Feed.Episode> episodes) {
-        if (current == null) return -1;
-        for (int i = 0; i < episodes.size(); i++) {
-            if (episodes.get(i).id.equals(current.id)) return i;
+    private boolean isUnplayedAvailable(String id) {
+        return store.find(id) != null && !store.listened(id);
+    }
+
+    private Feed.Episode adjacentEpisode(boolean next) {
+        if (current == null) return null;
+        List<String> order =
+                PlaybackOrder.PHONE.equals(continuationScope)
+                        ? store.phonePlaybackOrder() : pinnedCarOrder;
+        // A completed phone episode may disappear from the visible list. Retain it only as
+        // an anchor so manual Next can still reach the next remaining visible episode.
+        if (PlaybackOrder.PHONE.equals(continuationScope)
+                && !order.contains(current.id) && store.listened(current.id)) {
+            Set<String> visible = new HashSet<>(order);
+            List<String> anchored = new ArrayList<>();
+            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list())) {
+                if (episode.id.equals(current.id) || visible.contains(episode.id))
+                    anchored.add(episode.id);
+            }
+            order = anchored;
+        } else if (continuationScope == null || order == null) {
+            List<String> unplayed = new ArrayList<>();
+            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list())) {
+                if (episode.id.equals(current.id) || isUnplayedAvailable(episode.id))
+                    unplayed.add(episode.id);
+            }
+            order = unplayed;
         }
-        return -1;
+        return store.find(
+                PlaybackOrder.adjacent(order, current.id, next, this::isUnplayedAvailable));
     }
 
     private void skip(boolean next) {
-        List<Feed.Episode> episodes = list();
-        int index = currentIndex(episodes);
         if (!next && position() > 5_000L) {
             seek(0);
             return;
         }
-        // Feed is normally newest first; "Next" follows the displayed list.
-        int adjacent = index + (next ? 1 : -1);
-        if (index >= 0 && adjacent >= 0 && adjacent < episodes.size())
-            choose(episodes.get(adjacent), true);
+        Feed.Episode adjacent = adjacentEpisode(next);
+        if (adjacent != null) choose(adjacent, true);
     }
 
     private void chooseAt(String mediaId, boolean play, Bundle extras) {
@@ -1006,33 +1014,16 @@ public final class Playback extends MediaBrowserServiceCompat {
             return null;
         String scope = continuationScope;
         boolean phone = PlaybackOrder.PHONE.equals(scope);
-        Store.PhonePlaybackOrder phoneOrder = store.phonePlaybackOrder();
-        List<String> order = phone ? phoneOrder.ids : pinnedCarOrder;
+        List<String> order = phone ? store.phonePlaybackOrder() : pinnedCarOrder;
         if (order == null) return null;
-        boolean downloadedOnly = phone ? phoneOrder.downloadedOnly : "downloads".equals(scope);
-        int status = phone ? phoneOrder.statusFilter : CarEpisodeRoute.statusFilter(scope);
-        Predicate<String> available =
-                id ->
-                        store.find(id) != null
-                                && (status != EpisodeFilter.UNPLAYED || !store.listened(id))
-                                && (status != EpisodeFilter.PLAYED || store.listened(id))
-                                && (!downloadedOnly || store.downloaded(id));
+        Predicate<String> available = this::isUnplayedAvailable;
         if (!phone) {
-            // The car follows the next visible row. The phone follows publication chronology.
             return store.find(
                     PlaybackOrder.immediateNext(
                             order, current.id, store::episodeSubscriptionKey, available));
         }
-        int direction =
-                PlaybackOrder.chronologicalDirection(
-                        order,
-                        id -> {
-                            Feed.Episode episode = store.find(id);
-                            return episode == null ? Long.MIN_VALUE : Store.timestamp(episode.date);
-                        });
         return store.find(
-                PlaybackOrder.nextInPodcast(
-                        order, current.id, direction, store::episodeSubscriptionKey, available));
+                PlaybackOrder.nextInPodcast(order, current.id, store::episodeSubscriptionKey, available));
     }
 
     private void finishEpisode() {
@@ -1218,10 +1209,8 @@ public final class Playback extends MediaBrowserServiceCompat {
         boolean playing = newState == PlaybackState.STATE_PLAYING;
         long actions = PLAYER_COMMANDS;
         // Use the stateful custom speed action rather than invoking a host-specific control.
-        List<Feed.Episode> episodes = list();
-        int index = currentIndex(episodes);
-        if (index >= 0 && index < episodes.size() - 1) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
-        if (index > 0 || current != null) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
+        if (adjacentEpisode(true) != null) actions |= PlaybackState.ACTION_SKIP_TO_NEXT;
+        if (current != null) actions |= PlaybackState.ACTION_SKIP_TO_PREVIOUS;
         Bundle extras = new Bundle();
         extras.putFloat(SPEED_KEY, preferredSpeed);
         if (advancedFrom != null && current != null && current.id.equals(advancedTo)) {

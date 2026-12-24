@@ -322,10 +322,6 @@ final class EpisodeDownloads {
         return downloadState(id) == DOWNLOADED;
     }
 
-    long downloadBytes(String id) {
-        return downloaded(id) ? localBytes(id) : -1;
-    }
-
     private File downloadFile(String id) {
         return new File(downloads, hash(id) + ".audio");
     }

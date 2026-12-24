@@ -22,7 +22,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -69,24 +68,10 @@ public final class Store {
     private final Map<String, Feed> catalogs = new HashMap<>();
     private volatile Map<String, String> episodeOwners = Collections.emptyMap();
 
-    static final class PhonePlaybackOrder {
-        final List<String> ids;
-        final int statusFilter;
-        final boolean downloadedOnly;
-
-        PhonePlaybackOrder(List<String> ids, int statusFilter, boolean downloadedOnly) {
-            this.ids = ids;
-            this.statusFilter = statusFilter;
-            this.downloadedOnly = downloadedOnly;
-        }
-    }
-
-    private volatile PhonePlaybackOrder phonePlaybackOrder =
-            new PhonePlaybackOrder(Collections.emptyList(), 0, false);
+    private volatile List<String> phonePlaybackOrder = Collections.emptyList();
     public volatile Feed feed;
     private volatile Map<String, Feed.Episode> byId = Collections.emptyMap();
     public volatile boolean refreshing, addingSubscription;
-    public volatile int restoreGeneration;
     public volatile String error = "", subscriptionAddError = "";
     static final String SPEED_CHANGED = "podcastSpeedChanged";
     private static final int MAX_FEED_URL_LENGTH = 8192;
@@ -135,6 +120,8 @@ public final class Store {
         this.app = app;
         preferences = app.getSharedPreferences("library", 0);
         playerSettings = app.getSharedPreferences("playback", Context.MODE_PRIVATE);
+        // This preference file stored only the now-removed episode list filters and sort.
+        app.deleteSharedPreferences("episode_list");
         catalog = new AtomicFile(new File(app.getFilesDir(), "feed.cache"));
         episodeDownloads = new EpisodeDownloads(this, app, preferences);
         artwork = new ArtworkCache(new File(app.getCacheDir(), "artwork"));
@@ -330,11 +317,6 @@ public final class Store {
         return count;
     }
 
-    public synchronized String feedUrl() {
-        for (Source source : sources.values()) if (source.active) return source.url;
-        return "";
-    }
-
     public synchronized boolean hasFeed() {
         return !sources.isEmpty();
     }
@@ -372,7 +354,7 @@ public final class Store {
         return source == null ? "" : sourceName(source);
     }
 
-    public synchronized String showName(Feed snapshot) {
+    public synchronized String showName() {
         Source match = null;
         for (Source source : sources.values())
             if (source.active) {
@@ -380,14 +362,6 @@ public final class Store {
                 match = source;
             }
         return match == null ? "Ramble" : sourceName(match);
-    }
-
-    public synchronized void setShowName(String value) {
-        for (Source source : sources.values())
-            if (source.active) {
-                renameSubscription(source.key, value);
-                return;
-            }
     }
 
     public synchronized void renameSubscription(String key, String value) {
@@ -427,12 +401,10 @@ public final class Store {
                             source.active,
                             source.legacy));
         }
-        SharedPreferences list = app.getSharedPreferences("episode_list", Context.MODE_PRIVATE);
         return BackupCodec.write(
                 new BackupCodec.Document(
                         records,
                         BackupCodec.filter(preferences.getAll(), "library"),
-                        BackupCodec.filter(list.getAll(), "list"),
                         BackupCodec.filter(playerSettings.getAll(), "player")));
     }
 
@@ -476,13 +448,6 @@ public final class Store {
             BackupCodec.apply(main, backup.library);
             main.apply();
             labels.apply();
-            SharedPreferences.Editor list =
-                    app.getSharedPreferences("episode_list", Context.MODE_PRIVATE).edit();
-            for (String key :
-                    Arrays.asList("status_filter", "downloaded_only", "sort", "ascending"))
-                list.remove(key);
-            BackupCodec.apply(list, backup.list);
-            list.apply();
             SharedPreferences.Editor player = playerSettings.edit();
             for (BackupCodec.FeedRecord record : backup.feeds) {
                 String key = hash(record.url);
@@ -491,7 +456,6 @@ public final class Store {
             player.apply();
             saveSubscriptions();
             publishSubscriptions();
-            restoreGeneration++;
         }
         ScanJob.configure(app);
         changed(true);
@@ -564,11 +528,11 @@ public final class Store {
         changed(false);
     }
 
-    void publishPhonePlaybackOrder(PhonePlaybackOrder order) {
+    void publishPhonePlaybackOrder(List<String> order) {
         phonePlaybackOrder = order;
     }
 
-    PhonePlaybackOrder phonePlaybackOrder() {
+    List<String> phonePlaybackOrder() {
         return phonePlaybackOrder;
     }
 
@@ -682,11 +646,6 @@ public final class Store {
                         if (done != null) done.run();
                     }
                 });
-    }
-
-    /** Legacy debug fixture entry point; adding never removes the existing subscription. */
-    public void replace(String url) {
-        addSubscription(url);
     }
 
     public synchronized void addSubscription(String url) {
@@ -1023,10 +982,6 @@ public final class Store {
 
     public boolean downloaded(String id) {
         return episodeDownloads.downloaded(id);
-    }
-
-    public long downloadBytes(String id) {
-        return episodeDownloads.downloadBytes(id);
     }
 
     public Uri audioUri(Feed.Episode episode) {

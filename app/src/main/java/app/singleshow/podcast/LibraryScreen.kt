@@ -5,7 +5,6 @@
 
 package app.singleshow.podcast
 
-import android.content.Context
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import androidx.activity.compose.BackHandler
@@ -21,7 +20,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -49,40 +47,22 @@ internal fun LibraryScreen(
     useAppStorage: () -> Unit,
     onDownload: (Feed.Episode) -> Unit,
 ) {
-    val context = LocalContext.current
     val feed = remember(revision) { store.feed }
     val hasFeed = remember(revision) { store.hasFeed() }
     var settings by rememberSaveable { mutableStateOf(false) }
     var downloadManagerOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var commentConverterEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
-    val restoreGeneration = remember(revision) { store.restoreGeneration }
     var editFeed by remember { mutableStateOf(false) }
     var speedEpisode by remember { mutableStateOf<Feed.Episode?>(null) }
     var confirmDelete by remember { mutableStateOf<Feed.Episode?>(null) }
     var addingFromKeys by remember { mutableStateOf<Set<String>?>(null) }
     var addError by remember { mutableStateOf("") }
-    val listPrefs =
-        remember(context) { context.getSharedPreferences("episode_list", Context.MODE_PRIVATE) }
-    var savedStatusFilter by rememberSaveable {
-        mutableIntStateOf(listPrefs.getInt("status_filter", EpisodeFilter.ALL))
-    }
-    val statusFilter = EpisodeFilter.normalize(savedStatusFilter)
-    var onlyDownloads by rememberSaveable {
-        mutableStateOf(listPrefs.getBoolean("downloaded_only", false))
-    }
-    var viewMenu by rememberSaveable { mutableStateOf(false) }
     var podcastMenu by remember { mutableStateOf(false) }
     val activePodcasts = remember(subscriptions) { subscriptions.filter { it.active } }
     val selectedPodcast = activePodcasts.firstOrNull { it.key == podcastKey }
     val selectedPodcastKey = selectedPodcast?.key
 
-    LaunchedEffect(restoreGeneration) {
-        if (restoreGeneration > 0) {
-            savedStatusFilter = listPrefs.getInt("status_filter", EpisodeFilter.ALL)
-            onlyDownloads = listPrefs.getBoolean("downloaded_only", false)
-        }
-    }
     var choosingStorage by remember { mutableStateOf(false) }
     var selecting by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
@@ -142,9 +122,6 @@ internal fun LibraryScreen(
         rememberVisibleEpisodes(
             store,
             feed,
-            statusFilter,
-            onlyDownloads,
-            downloadStates,
             revision,
             selectedPodcastKey,
         )
@@ -253,15 +230,6 @@ internal fun LibraryScreen(
                     },
                     actions = {
                         if (!selecting && hasFeed && !settings) {
-                            val active = statusFilter != EpisodeFilter.ALL || onlyDownloads
-                            IconButton(onClick = { viewMenu = true }) {
-                                BadgedBox(badge = { if (active) Badge() }) {
-                                    Icon(
-                                        painterResource(R.drawable.ic_list_controls),
-                                        contentDescription = "Filter episodes",
-                                    )
-                                }
-                            }
                             IconButton(onClick = { settings = true }) {
                                 Icon(
                                     painterResource(R.drawable.ic_settings_cog),
@@ -365,11 +333,8 @@ internal fun LibraryScreen(
                             emptyMessage =
                                 when {
                                     feed == null -> "Pull down to refresh."
-                                    feed.episodes.isEmpty() ||
-                                        (selectedPodcastKey != null &&
-                                            statusFilter == EpisodeFilter.ALL &&
-                                            !onlyDownloads) -> "No episodes yet."
-                                    else -> "No matching episodes."
+                                    feed.episodes.isEmpty() -> "No episodes yet."
+                                    else -> "No unplayed episodes."
                                 },
                             open = { id ->
                                 if (selecting) toggleSelection(id)
@@ -428,19 +393,6 @@ internal fun LibraryScreen(
             }
         }
     }
-    if (viewMenu)
-        EpisodeListFilters(statusFilter, onlyDownloads, { viewMenu = false }) { status, saved ->
-            val changed = statusFilter != status || onlyDownloads != saved
-            savedStatusFilter = status
-            onlyDownloads = saved
-            viewMenu = false
-            listPrefs
-                .edit()
-                .putInt("status_filter", status)
-                .putBoolean("downloaded_only", saved)
-                .apply()
-            if (changed) scope.launch { listState.scrollToItem(0) }
-        }
     if (choosingStorage)
         DownloadFolderDialog(
             store,
@@ -498,38 +450,21 @@ private fun rememberDownloadStates(store: Store, catalogRevision: Int): State<Ma
 private fun rememberVisibleEpisodes(
     store: Store,
     feed: Feed?,
-    statusFilter: Int,
-    onlyDownloads: Boolean,
-    downloadStates: Map<String, Int>,
     revision: Int,
     selectedPodcastKey: String?,
 ): List<Feed.Episode> {
-    // Keep playback order tied to the same filtered rows the listener can see.
+    // Use the same ordered rows for browsing and autoplay.
+    val ordered = remember(feed) { PlaybackOrder.oldestFirst(feed?.episodes.orEmpty()) }
     val shown =
-        remember(feed, statusFilter, onlyDownloads, downloadStates, revision, selectedPodcastKey) {
-            feed
-                ?.episodes
-                ?.filter { ep ->
-                    (selectedPodcastKey == null ||
-                        store.episodeSubscriptionKey(ep.id) == selectedPodcastKey) &&
-                        (!onlyDownloads || downloadStates[ep.id] == Store.DOWNLOADED) &&
-                        when (statusFilter) {
-                            EpisodeFilter.UNPLAYED -> !store.listened(ep.id)
-                            EpisodeFilter.PLAYED -> store.listened(ep.id)
-                            else -> true
-                        }
-                }
-                .orEmpty()
-        }
-    val autoPlayNext = remember(revision) { store.autoPlayNext() }
-    val phoneOrder =
-        remember(shown, autoPlayNext, statusFilter, onlyDownloads) {
-            Store.PhonePlaybackOrder(
-                if (autoPlayNext) shown.map { it.id } else emptyList(),
-                statusFilter,
-                onlyDownloads,
+        remember(ordered, revision, selectedPodcastKey) {
+            PlaybackOrder.filterEpisodes(
+                ordered,
+                selectedPodcastKey,
+                store::episodeSubscriptionKey,
+                store::listened,
             )
         }
+    val phoneOrder = remember(shown) { shown.map { it.id } }
     SideEffect { store.publishPhonePlaybackOrder(phoneOrder) }
 
     return shown

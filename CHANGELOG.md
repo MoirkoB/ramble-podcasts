@@ -1,5 +1,30 @@
 # Changes
 
+## 1.5.10
+
+- Show only unplayed episodes in the phone library, oldest first; remove the remaining list toggle.
+- Manual episode skips follow the unplayed list instead of the full feed.
+- Keep older backups compatible without restoring obsolete filter preferences.
+
+## 1.5.9
+
+- Show unplayed episodes oldest first on the phone. Use the toolbar icon to include played episodes.
+- Replace the downloaded label with an icon; remove the filter sheet and downloaded-only option.
+- Use the displayed chronological order for autoplay.
+
+## 1.5.8
+
+- Simplify Android Auto to Podcasts. Each podcast and All episodes show only unplayed episodes, oldest first.
+- Keep download actions and same-podcast autoplay, including across pages.
+- Redraw Android Auto’s 15-second back and 30-second forward icons.
+
+## 1.5.7
+
+- Share the podcast title lookup between playback and Android Auto.
+- Remove an unused download size helper and icon and simplify launcher icon resources.
+- Use the regular subscription methods in the playback test and remove the test-only shortcuts from the app.
+- Simplify preference updates, link handling and text escaping with AndroidX Core extensions.
+
 ## 1.5.6
 
 - Release the memory used by a decoded thumbnail if Ramble cannot create its cache file.

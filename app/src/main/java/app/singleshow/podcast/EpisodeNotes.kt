@@ -15,6 +15,8 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.core.net.toUri
+import androidx.core.text.htmlEncode
 
 private data class NoteLink(val start: Int, val end: Int, val url: String)
 
@@ -23,7 +25,7 @@ internal fun notesWithLinks(context: Context, raw: String, color: Color): Annota
     val htmlSource =
         if (cleaned.contains('<')) cleaned
         else
-            android.text.TextUtils.htmlEncode(cleaned)
+            cleaned.htmlEncode()
                 .replace(Regex("\n{2,}"), "<br><br>")
                 .replace("\n", "<br>")
     val html = Html.fromHtml(htmlSource, Html.FROM_HTML_MODE_LEGACY)
@@ -86,7 +88,7 @@ internal fun notesWithLinks(context: Context, raw: String, color: Color): Annota
                 LinkAnnotation.Url(url, styles) {
                     try {
                         context.startActivity(
-                            Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                            Intent(Intent.ACTION_VIEW, url.toUri())
                                 .addCategory(Intent.CATEGORY_BROWSABLE)
                         )
                     } catch (_: ActivityNotFoundException) {

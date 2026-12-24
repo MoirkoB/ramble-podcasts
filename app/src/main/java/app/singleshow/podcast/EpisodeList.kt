@@ -13,14 +13,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -118,65 +114,6 @@ private fun PodcastSelectorArt(store: Store, artwork: String?, size: androidx.co
             Modifier.size(size).clip(RoundedCornerShape(7.dp)),
         )
     } else Art(store, artwork, Modifier.size(size))
-}
-
-@Composable
-internal fun EpisodeListFilters(
-    status: Int,
-    downloaded: Boolean,
-    onDismiss: () -> Unit,
-    apply: (Int, Boolean) -> Unit,
-) {
-    var played by rememberSaveable { mutableIntStateOf(status) }
-    var saved by rememberSaveable { mutableStateOf(downloaded) }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 12.dp)) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                Text("Filter", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("All episodes", "Unplayed", "Played").forEachIndexed { index, title ->
-                        FilterChip(
-                            EpisodeFilter.normalize(played) == index,
-                            { played = index },
-                            { Text(title) },
-                        )
-                    }
-                }
-                Row(
-                    Modifier.fillMaxWidth()
-                        .toggleable(
-                            value = saved,
-                            role = Role.Switch,
-                            onValueChange = { saved = it },
-                        )
-                        .heightIn(min = 48.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("Downloaded only", Modifier.weight(1f))
-                    Switch(checked = saved, onCheckedChange = null)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                TextButton(
-                    onClick = {
-                        played = 0
-                        saved = false
-                    }
-                ) {
-                    Text("Reset")
-                }
-                Button(onClick = { apply(EpisodeFilter.normalize(played), saved) }) {
-                    Text("Apply")
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -354,18 +291,31 @@ internal fun EpisodeMeta(
         else if (progress > 0 && !played) add(clock(progress))
         if (bytes >= 0) add(Formatter.formatShortFileSize(context, bytes))
         if (showStatus) {
-            if (played) add("Played")
             when (status) {
-                Store.DOWNLOADED -> add("Downloaded")
                 Store.PENDING -> add("Downloading")
                 Store.FAILED -> add("Download failed")
             }
         }
     }
-    if (labels.isNotEmpty())
-        Text(
-            labels.joinToString(" · "),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    val downloaded = showStatus && status == Store.DOWNLOADED
+    if (labels.isNotEmpty() || downloaded) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (downloaded)
+                Icon(
+                    painterResource(R.drawable.ic_player_downloaded),
+                    contentDescription = "Downloaded",
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            if (labels.isNotEmpty())
+                Text(
+                    labels.joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+        }
+    }
 }

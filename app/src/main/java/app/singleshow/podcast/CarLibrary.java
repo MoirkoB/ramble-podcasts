@@ -1,9 +1,6 @@
 package app.singleshow.podcast;
 
-import static app.singleshow.podcast.CarEpisodeRoute.DOWNLOADS;
 import static app.singleshow.podcast.CarEpisodeRoute.EPISODES;
-import static app.singleshow.podcast.CarEpisodeRoute.PLAYED;
-import static app.singleshow.podcast.CarEpisodeRoute.UNPLAYED;
 
 import android.content.Context;
 import android.net.Uri;
@@ -72,55 +69,34 @@ final class CarLibrary {
     }
 
     List<MediaItem> tabs() {
-        List<MediaItem> tabs = new ArrayList<>();
-        tabs.add(folder(CarPodcastRoute.PODCASTS, "Podcasts", R.drawable.ic_car_tab_podcasts));
-        tabs.add(folder(EPISODES, "Episodes", R.drawable.ic_car_tab_episodes));
-        tabs.add(folder(DOWNLOADS, "Downloads", R.drawable.ic_car_tab_downloads));
-        tabs.add(folder(UNPLAYED, "Unplayed", R.drawable.ic_car_tab_unplayed));
-
-        return tabs;
+        return Collections.singletonList(
+                folder(CarPodcastRoute.PODCASTS, "Podcasts", R.drawable.ic_car_tab_podcasts));
     }
 
     /** Called on the browser worker. A cancelled request must not publish a partial queue. */
-    List<MediaItem> episodePage(CarEpisodeRoute page, int actionLimit, boolean trackOrder) {
+    List<MediaItem> episodePage(CarEpisodeRoute page, int actionLimit) {
         List<MediaItem> items = new ArrayList<>();
         Map<String, Integer> downloads = store.downloadStates();
-        List<String> order = trackOrder ? new ArrayList<>() : null;
-        String scope = page.scope();
-        int matched = 0;
-        boolean hasMore = false;
-        if (page.unplayed() && page.offset == 0 && !page.newestFirst) {
-            items.add(folder(CarEpisodeRoute.UNPLAYED_NEWEST, "Show newest first"));
-        }
         Feed snapshot = store.feed;
         List<Feed.Episode> candidates =
                 snapshot == null ? Collections.emptyList() : snapshot.episodes;
-        if (page.unplayed()) candidates = PlaybackOrder.dateOrder(candidates, page.newestFirst);
-        for (Feed.Episode episode : candidates) {
+        List<Feed.Episode> episodes =
+                page.unplayedEpisodes(candidates, store::episodeSubscriptionKey, store::listened);
+        List<String> order = new ArrayList<>(episodes.size());
+        String scope = page.scope();
+        int end = Math.min(episodes.size(), page.offset + CarPodcastRoute.PAGE_SIZE);
+        for (int i = 0; i < episodes.size(); i++) {
             if (Thread.currentThread().isInterrupted()) return null;
-            if (page.showKey != null
-                    && !page.showKey.equals(store.episodeSubscriptionKey(episode.id))) continue;
+            Feed.Episode episode = episodes.get(i);
+            // Autoplay can cross a page boundary. Only rendering is limited to this page.
+            order.add(episode.id);
+            if (i < page.offset || i >= end) continue;
             int download = downloads.getOrDefault(episode.id, Store.NONE);
-            if (DOWNLOADS.equals(page.section) && download != Store.DOWNLOADED) continue;
-            if (page.unplayed() && store.listened(episode.id)) continue;
-            if (PLAYED.equals(page.section) && !store.listened(episode.id)) continue;
-
-            // Autoplay can cross a page boundary. Only rendering is limited to the requested page.
-            if (order != null) order.add(episode.id);
-            int index = matched++;
-            if (index < page.offset) continue;
-            if (index >= page.offset + CarPodcastRoute.PAGE_SIZE) {
-                hasMore = true;
-                if (order == null) break;
-                continue;
-            }
-            String id = order == null ? episode.id : PlaybackOrder.carMediaId(scope, episode.id);
-            items.add(browseItem(episode, download, actionLimit, id));
+            items.add(browseItem(
+                    episode, download, actionLimit, PlaybackOrder.carMediaId(scope, episode.id)));
         }
-        if (order != null) carPlaybackOrders.put(scope, Collections.unmodifiableList(order));
-        if (hasMore)
-            items.add(
-                    folder(page.nextPage(), page.unplayed() ? "More episodes" : "Older episodes"));
+        carPlaybackOrders.put(scope, Collections.unmodifiableList(order));
+        if (end < episodes.size()) items.add(folder(page.nextPage(), "More episodes"));
         return items;
     }
 
@@ -136,7 +112,6 @@ final class CarLibrary {
         }
         if (offset == 0) {
             items.add(folder(EPISODES, "All episodes", R.drawable.ic_car_tab_episodes));
-            items.add(folder(PLAYED, "Played episodes", R.drawable.ic_car_tab_played));
         }
         if (end < active.size())
             items.add(
@@ -282,13 +257,9 @@ final class CarLibrary {
         return minutes >= 60 ? minutes / 60 + " hr " + minutes % 60 + " min" : minutes + " min";
     }
 
-    private String showTitle() {
-        return store.showName(store.feed);
-    }
-
     String episodeShowTitle(Feed.Episode episode) {
         String source = episode == null ? "" : store.episodeShowName(episode.id);
-        return source == null || source.trim().isEmpty() ? showTitle() : source;
+        return source == null || source.trim().isEmpty() ? store.showName() : source;
     }
 
     static String shortText(String s) {

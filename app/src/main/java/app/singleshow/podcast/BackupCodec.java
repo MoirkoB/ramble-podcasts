@@ -59,16 +59,14 @@ final class BackupCodec {
 
     static final class Document {
         final List<FeedRecord> feeds;
-        final Map<String, Object> library, list, player;
+        final Map<String, Object> library, player;
 
         Document(
                 List<FeedRecord> feeds,
                 Map<String, Object> library,
-                Map<String, Object> list,
                 Map<String, Object> player) {
             this.feeds = feeds;
             this.library = library;
-            this.list = list;
             this.player = player;
         }
     }
@@ -92,7 +90,8 @@ final class BackupCodec {
                             .put("version", VERSION)
                             .put("feeds", feeds)
                             .put("library", object(backup.library))
-                            .put("episodeList", object(backup.list))
+                            // Keep the empty field for compatibility with older Ramble versions.
+                            .put("episodeList", new JSONObject())
                             .put("player", object(backup.player))
                             .toString()
                             .getBytes(StandardCharsets.UTF_8);
@@ -151,7 +150,6 @@ final class BackupCodec {
             return new Document(
                     feeds,
                     filterObject(root.getJSONObject("library"), "library"),
-                    filterObject(root.getJSONObject("episodeList"), "list"),
                     filterObject(root.getJSONObject("player"), "player"));
         } catch (JSONException | StackOverflowError bad) {
             throw new IOException("Couldn’t read this Ramble backup.", bad);
@@ -196,17 +194,10 @@ final class BackupCodec {
     }
 
     private static Object cleanField(String kind, String key, Object value) {
-        if ("list".equals(kind)) {
-            if ("downloaded_only".equals(key)) return value instanceof Boolean ? value : null;
-            if ("status_filter".equals(key) && value instanceof Number) {
-                int n = ((Number) value).intValue();
-                return n >= 0 && n <= 3 ? EpisodeFilter.normalize(n) : null;
-            }
-            return null;
-        }
         if ("player".equals(kind)) {
             return PodcastSpeed.accepts(key) ? PodcastSpeed.read(value) : null;
         }
+        if (!"library".equals(kind)) return null;
         if (FLAGS.contains(key)) return value instanceof Boolean ? value : null;
         if ("last".equals(key))
             return value instanceof String && ((String) value).matches(ID) ? value : null;

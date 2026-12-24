@@ -4,13 +4,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
-import java.util.function.ToLongFunction;
 import java.util.regex.Pattern;
 
 /** Ordered, already-filtered episode IDs from the list that started playback. */
 final class PlaybackOrder {
     static final String PHONE = "phone";
     private static final String PREFIX = "queue|";
+    // Recognize older scoped item IDs in case the car resumes a cached media item.
     private static final Pattern CAR_SCOPE =
             Pattern.compile(
                     "all|downloads|unplayed(?:-oldest|-newest)?|played|progress|show:[0-9a-f]{64}");
@@ -37,21 +37,29 @@ final class PlaybackOrder {
         return scopeOf(mediaId) == null ? mediaId : mediaId.substring(mediaId.lastIndexOf('|') + 1);
     }
 
-    static int chronologicalDirection(List<String> ordered, ToLongFunction<String> dateOf) {
-        long first = Long.MIN_VALUE;
-        long last = Long.MIN_VALUE;
-        for (String id : ordered) {
-            first = dateOf.applyAsLong(id);
-            if (first != Long.MIN_VALUE) break;
-        }
-        for (int i = ordered.size() - 1; i >= 0; i--) {
-            last = dateOf.applyAsLong(ordered.get(i));
-            if (last != Long.MIN_VALUE) break;
-        }
-        return last < first ? -1 : 1;
+    static List<Feed.Episode> visibleEpisodes(
+            List<Feed.Episode> episodes,
+            String showKey,
+            Function<String, String> podcastOf,
+            Predicate<String> listened) {
+        return oldestFirst(filterEpisodes(episodes, showKey, podcastOf, listened));
     }
 
-    static List<Feed.Episode> dateOrder(List<Feed.Episode> episodes, boolean newestFirst) {
+    /** Retains the caller's order, allowing the phone to sort once per feed snapshot. */
+    static List<Feed.Episode> filterEpisodes(
+            List<Feed.Episode> episodes,
+            String showKey,
+            Function<String, String> podcastOf,
+            Predicate<String> listened) {
+        List<Feed.Episode> visible = new ArrayList<>();
+        for (Feed.Episode episode : episodes) {
+            if (showKey != null && !showKey.equals(podcastOf.apply(episode.id))) continue;
+            if (!listened.test(episode.id)) visible.add(episode);
+        }
+        return visible;
+    }
+
+    static List<Feed.Episode> oldestFirst(List<Feed.Episode> episodes) {
         List<Feed.Episode> ordered = new ArrayList<>(episodes);
         java.util.Map<String, Long> dates = new java.util.HashMap<>();
         for (Feed.Episode episode : episodes) dates.put(episode.id, Store.timestamp(episode.date));
@@ -60,9 +68,21 @@ final class PlaybackOrder {
                     long l = dates.get(left.id), r = dates.get(right.id);
                     if (l == Long.MIN_VALUE) return r == Long.MIN_VALUE ? 0 : 1;
                     if (r == Long.MIN_VALUE) return -1;
-                    return newestFirst ? Long.compare(r, l) : Long.compare(l, r);
+                    return Long.compare(l, r);
                 });
         return ordered;
+    }
+
+    static String adjacent(
+            List<String> ordered, String current, boolean next, Predicate<String> available) {
+        int position = ordered.indexOf(current);
+        if (position < 0) return null;
+        int direction = next ? 1 : -1;
+        for (int i = position + direction; i >= 0 && i < ordered.size(); i += direction) {
+            String id = ordered.get(i);
+            if (!id.equals(current) && available.test(id)) return id;
+        }
+        return null;
     }
 
     static String immediateNext(
@@ -85,14 +105,13 @@ final class PlaybackOrder {
     static String nextInPodcast(
             List<String> ordered,
             String current,
-            int direction,
             Function<String, String> podcastOf,
             Predicate<String> available) {
         int position = ordered.indexOf(current);
-        if (position < 0 || (direction != 1 && direction != -1)) return null;
+        if (position < 0) return null;
         String podcast = podcastOf.apply(current);
         if (podcast == null || podcast.isEmpty()) return null;
-        for (int i = position + direction; i >= 0 && i < ordered.size(); i += direction) {
+        for (int i = position + 1; i < ordered.size(); i++) {
             String id = ordered.get(i);
             if (id.equals(current)) continue;
             // Another podcast is a boundary, not something to skip in a mixed list.

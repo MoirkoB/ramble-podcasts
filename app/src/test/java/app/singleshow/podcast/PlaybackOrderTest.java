@@ -25,7 +25,7 @@ public final class PlaybackOrderTest {
 
     private static String nextForOnePodcast(
             List<String> list, String current, java.util.function.Predicate<String> available) {
-        return PlaybackOrder.nextInPodcast(list, current, 1, id -> "same-show", available);
+        return PlaybackOrder.nextInPodcast(list, current, id -> "same-show", available);
     }
 
     @Test
@@ -33,55 +33,63 @@ public final class PlaybackOrderTest {
         List<String> mixed = List.of("a1", "a2", "b1", "a3");
         assertEquals(
                 "a2",
-                PlaybackOrder.nextInPodcast(mixed, "a1", 1, id -> id.substring(0, 1), id -> true));
+                PlaybackOrder.nextInPodcast(mixed, "a1", id -> id.substring(0, 1), id -> true));
         assertNull(
-                PlaybackOrder.nextInPodcast(mixed, "a2", 1, id -> id.substring(0, 1), id -> true));
-        assertNull(
-                PlaybackOrder.nextInPodcast(
-                        mixed, "a2", 1, id -> id.substring(0, 1), id -> !id.equals("b1")));
+                PlaybackOrder.nextInPodcast(mixed, "a2", id -> id.substring(0, 1), id -> true));
         assertNull(
                 PlaybackOrder.nextInPodcast(
-                        mixed, "a1", 1, id -> id.substring(0, 1), id -> !id.equals("a2")));
+                        mixed, "a2", id -> id.substring(0, 1), id -> !id.equals("b1")));
+        assertNull(
+                PlaybackOrder.nextInPodcast(
+                        mixed, "a1", id -> id.substring(0, 1), id -> !id.equals("a2")));
     }
 
     @Test
     public void missingPodcastIdentityCannotAutoPlay() {
-        assertNull(PlaybackOrder.nextInPodcast(List.of("a", "b"), "a", 1, id -> "", id -> true));
+        assertNull(PlaybackOrder.nextInPodcast(List.of("a", "b"), "a", id -> "", id -> true));
         assertNull(
                 PlaybackOrder.nextInPodcast(
                         List.of("a", "b"),
                         "a",
-                        1,
                         id -> id.equals("a") ? "known" : "",
                         id -> true));
     }
 
     @Test
-    public void newestFirstWalksToTheNewerAdjacentEpisodeWithoutCrossingShows() {
-        List<String> visible = List.of("history279", "wan", "pine", "history278", "history277");
-        java.util.function.Function<String, String> podcast =
-                id -> id.startsWith("history") ? "history" : id;
-        assertEquals(
-                "history278",
-                PlaybackOrder.nextInPodcast(visible, "history277", -1, podcast, id -> true));
-        assertNull(PlaybackOrder.nextInPodcast(visible, "history278", -1, podcast, id -> true));
-        assertNull(PlaybackOrder.nextInPodcast(visible, "wan", -1, podcast, id -> true));
+    public void phoneAndCarListOnlyUnplayedOldestFirst() {
+        Feed.Episode first = episode("first", "2025-01-01T00:00:00Z");
+        Feed.Episode played = episode("played", "2025-02-01T00:00:00Z");
+        Feed.Episode other = episode("other", "2025-03-01T00:00:00Z");
+        Feed.Episode last = episode("last", "2025-04-01T00:00:00Z");
+        Feed.Episode undated = episode("undated", "");
+        List<Feed.Episode> feed = List.of(last, undated, other, played, first);
+        java.util.function.Function<String, String> podcast = id -> id.equals("other") ? "b" : "a";
+        java.util.function.Predicate<String> listened = id -> id.equals("played");
+        List<Feed.Episode> ordered = PlaybackOrder.oldestFirst(feed);
+        assertEquals(List.of(first, other, last, undated),
+                PlaybackOrder.filterEpisodes(ordered, null, podcast, listened));
+        assertEquals(List.of(first, last, undated),
+                PlaybackOrder.filterEpisodes(ordered, "a", podcast, listened));
+        assertEquals(List.of(first, other, last, undated),
+                PlaybackOrder.visibleEpisodes(feed, null, podcast, listened));
+        assertEquals(List.of(last, undated, other, played, first), feed);
     }
 
     @Test
-    public void feedAndCarOrderUseKnownDatesButUnknownDatesDoNotForceAReversal() {
-        var dates = java.util.Map.of("new", 200L, "old", 100L);
-        assertEquals(
-                -1,
-                PlaybackOrder.chronologicalDirection(
-                        List.of("x", "new", "old", "y"),
-                        id -> dates.getOrDefault(id, Long.MIN_VALUE)));
-        assertEquals(
-                1,
-                PlaybackOrder.chronologicalDirection(
-                        List.of("old", "new"), id -> dates.getOrDefault(id, Long.MIN_VALUE)));
-        assertEquals(
-                1, PlaybackOrder.chronologicalDirection(List.of("x", "y"), id -> Long.MIN_VALUE));
+    public void manualSkipUsesVisibleOrderAndNeverSelectsPlayedOrMissingEpisodes() {
+        List<String> order = List.of("old", "played", "missing", "new", "newest");
+        java.util.function.Predicate<String> available =
+                id -> !id.equals("played") && !id.equals("missing");
+        assertEquals("new", PlaybackOrder.adjacent(order, "old", true, available));
+        assertEquals("old", PlaybackOrder.adjacent(order, "new", false, available));
+        assertNull(PlaybackOrder.adjacent(order, "newest", true, available));
+        assertNull(PlaybackOrder.adjacent(order, "old", false, available));
+        assertNull(PlaybackOrder.adjacent(order, "hidden", true, available));
+    }
+
+    private static Feed.Episode episode(String id, String date) {
+        return new Feed.Episode(id, id, "", "", "https://example.test/episode.mp3", "", date,
+                -1, java.util.Collections.emptyList());
     }
 
     @Test

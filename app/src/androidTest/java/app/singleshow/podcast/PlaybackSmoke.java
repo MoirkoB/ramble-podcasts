@@ -217,15 +217,21 @@ public final class PlaybackSmoke extends Instrumentation {
             return;
         }
         Store store = Store.get(context);
+        String fixtureKey = StableIds.hash(fixture.toString());
         check(
-                !store.hasFeed() || fixture.toString().equals(store.feedUrl()),
+                !store.hasFeed()
+                        || store.subscriptions().stream()
+                                .filter(subscription -> subscription.active)
+                                .findFirst()
+                                .map(subscription -> fixtureKey.equals(subscription.key))
+                                .orElse(false),
                 "Refusing to overwrite an existing subscription");
         request(fixture, "reset");
         store.setAutoScan(false);
         store.setAutoDownload(false);
         store.setWifiOnly(false);
         store.setAutoDelete(false);
-        store.replace(fixture.toString());
+        store.addSubscription(fixture.toString());
         await(
                 () -> store.feed != null && store.feed.episodes.size() == 47 && !store.refreshing,
                 20_000,
@@ -285,13 +291,12 @@ public final class PlaybackSmoke extends Instrumentation {
             }
             List<MediaBrowser.MediaItem> tabs = children(browser, browser.getRoot());
             check(
-                    tabs.size() == 4 && tabs.stream().allMatch(MediaBrowser.MediaItem::isBrowsable),
-                    "Four browsable car tabs");
+                    tabs.size() == 1 && tabs.get(0).isBrowsable(),
+                    "One browsable car tab");
             verifyTabIcons(context, tabs);
             check(
-                    "Podcasts".contentEquals(tabs.get(0).getDescription().getTitle())
-                            && "Unplayed".contentEquals(tabs.get(3).getDescription().getTitle()),
-                    "Podcasts tab and car filters");
+                    "Podcasts".contentEquals(tabs.get(0).getDescription().getTitle()),
+                    "Podcasts is the only car tab");
             List<MediaBrowser.MediaItem> shows = children(browser, tabs.get(0).getMediaId());
             MediaBrowser.MediaItem show =
                     shows.stream()
@@ -310,52 +315,32 @@ public final class PlaybackSmoke extends Instrumentation {
                             && !show.getMediaId().contains(SECRET)
                             && "content".equals(show.getDescription().getIconUri().getScheme()),
                     "Opaque show item with cover");
-            check(
-                    children(browser, show.getMediaId()).get(0).getMediaId().equals(first.id),
-                    "Show opens episodes");
-            MediaBrowser.MediaItem playedTab =
-                    shows.stream()
-                            .filter(
-                                    item ->
-                                            "Played episodes"
-                                                    .contentEquals(
-                                                            item.getDescription().getTitle()))
-                            .findFirst()
-                            .orElseThrow(() -> new AssertionError("Played folder retained"));
-            check(
-                    shows.stream()
-                            .noneMatch(
-                                    item ->
-                                            "In progress"
-                                                    .contentEquals(
-                                                            item.getDescription().getTitle())),
-                    "Redundant In progress folder is gone");
-            String unplayedId = tabs.get(3).getMediaId();
-            store.setListened(second.id, false);
-            check(
-                    children(browser, unplayedId).stream()
-                            .anyMatch(
-                                    it ->
-                                            second.id.equals(
-                                                    PlaybackOrder.episodeId(it.getMediaId()))),
-                    "Unplayed includes unstarted episodes");
-            store.saveProgress(second.id, 1800, 24_000, false);
-            check(
-                    children(browser, unplayedId).stream()
-                            .anyMatch(
-                                    it ->
-                                            second.id.equals(
-                                                    PlaybackOrder.episodeId(it.getMediaId()))),
-                    "Unplayed includes partially played episodes");
-            store.setListened(second.id, true);
-            check(
-                    children(browser, unplayedId).stream()
-                            .noneMatch(
-                                    it ->
-                                            second.id.equals(
-                                                    PlaybackOrder.episodeId(it.getMediaId()))),
-                    "Unplayed excludes finished episodes");
-            store.setListened(second.id, false);
+            String showId = show.getMediaId();
+            check(shows.size() == 2, "Only the active show and All episodes");
+            String allId = shows.stream()
+                    .filter(item -> "All episodes".contentEquals(item.getDescription().getTitle()))
+                    .findFirst().orElseThrow(() -> new AssertionError("All episodes folder"))
+                    .getMediaId();
+            for (Feed.Episode episode : store.feed.episodes) store.setListened(episode.id, false);
+            Feed.Episode oldest = store.feed.episodes.get(46);
+            for (String folder : List.of(showId, allId)) {
+                List<MediaBrowser.MediaItem> rows = children(browser, folder);
+                check(rows.get(0).isPlayable()
+                                && oldest.id.equals(PlaybackOrder.episodeId(rows.get(0).getMediaId())),
+                        "Oldest unplayed is first, with no sorting row");
+            }
+            store.saveProgress(oldest.id, 1800, 24_000, false);
+            for (String folder : List.of(showId, allId)) {
+                check(children(browser, folder).get(0).getMediaId().endsWith(oldest.id),
+                        "Partially played episode remains unplayed");
+            }
+            store.setListened(oldest.id, true);
+            for (String folder : List.of(showId, allId)) {
+                check(children(browser, folder).stream().noneMatch(
+                                item -> oldest.id.equals(PlaybackOrder.episodeId(item.getMediaId()))),
+                        "Played episode excluded from both lists");
+            }
+            store.setListened(oldest.id, false);
             ArrayList<Bundle> carActions =
                     compat.getExtras()
                             .getParcelableArrayList(
@@ -385,9 +370,10 @@ public final class PlaybackSmoke extends Instrumentation {
                     store.listened(first.id),
                     "Car marks played in the shared store without starting audio");
             check(
-                    children(browser, playedTab.getMediaId()).stream()
-                            .anyMatch(it -> first.id.equals(it.getMediaId())),
-                    "Played tab includes the updated episode");
+                    children(browser, showId).size() == 46
+                            && children(browser, children(browser, showId).get(45).getMediaId()).stream()
+                                    .noneMatch(it -> first.id.equals(PlaybackOrder.episodeId(it.getMediaId()))),
+                    "Marked episode removed from the unplayed pages");
             carAction(compat, markUnplayed, first.id);
             check(!store.listened(first.id), "Car marks unplayed in the shared store");
             if (carOnly()) {
@@ -396,26 +382,25 @@ public final class PlaybackSmoke extends Instrumentation {
                         () -> store.downloaded(first.id),
                         35_000,
                         "Car action downloaded the episode");
-                List<MediaBrowser.MediaItem> saved = children(browser, tabs.get(2).getMediaId());
                 check(
-                        saved.stream().anyMatch(it -> first.id.equals(it.getMediaId())),
-                        "Download listed after car action");
+                        compatItem(compat, first.id).getDescription().getExtras()
+                                .getLong("android.media.extra.DOWNLOAD_STATUS") == 2,
+                        "Download status updated after car action");
                 check(
                         !hasState(media, PlaybackState.STATE_PLAYING),
                         "Downloading did not start playback");
                 return;
             }
-            List<MediaBrowser.MediaItem> page = children(browser, tabs.get(1).getMediaId());
+            List<MediaBrowser.MediaItem> page = children(browser, allId);
             check(
                     page.size() == 46 && page.get(0).isPlayable() && page.get(45).isBrowsable(),
                     "45 flat episodes + archive entry");
-            check(
-                    children(browser, page.get(45).getMediaId()).size() == 2,
-                    "Older episodes visible");
-            MediaBrowser.MediaItem item = page.get(0);
+            List<MediaBrowser.MediaItem> tail = children(browser, page.get(45).getMediaId());
+            check(tail.size() == 2, "Remaining episodes visible");
+            MediaBrowser.MediaItem item = tail.get(1);
             Uri icon = item.getDescription().getIconUri();
             check(
-                    item.getMediaId().equals(first.id)
+                    PlaybackOrder.episodeId(item.getMediaId()).equals(first.id)
                             && item.getDescription().getMediaUri() == null
                             && !item.getMediaId().contains(SECRET)
                             && icon != null
@@ -423,7 +408,7 @@ public final class PlaybackSmoke extends Instrumentation {
                             && "content".equals(icon.getScheme()),
                     "Opaque media ID and artwork URI; no enclosure URI");
             int red = pixel(context, icon);
-            int blue = pixel(context, page.get(1).getDescription().getIconUri());
+            int blue = pixel(context, tail.get(0).getDescription().getIconUri());
             check(
                     Color.red(red) > 200
                             && Color.blue(blue) > 200
@@ -432,7 +417,7 @@ public final class PlaybackSmoke extends Instrumentation {
                             && !first.artwork.equals(second.artwork),
                     "Distinct episode-specific artwork via content provider");
 
-            store.setShowName("Fixture alias");
+            store.renameSubscription(fixtureKey, "Fixture alias");
             controls.playFromMediaId(first.id, null);
             await(
                     () -> hasState(media, PlaybackState.STATE_PLAYING),
@@ -452,7 +437,7 @@ public final class PlaybackSmoke extends Instrumentation {
                                                     MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)),
                     3000,
                     "Custom show name appears in the shared car playback metadata");
-            store.setShowName("");
+            store.renameSubscription(fixtureKey, "");
             await(
                     () ->
                             store.feed.title.equals(
@@ -531,17 +516,10 @@ public final class PlaybackSmoke extends Instrumentation {
             check(
                     "file".equals(store.audioUri(first).getScheme()),
                     "Resolved source prefers local downloaded file");
-            List<MediaBrowser.MediaItem> downloads = children(browser, tabs.get(2).getMediaId());
             check(
-                    downloads.size() == 1
-                            && downloads.get(0).getMediaId().equals(first.id)
-                            && downloads
-                                            .get(0)
-                                            .getDescription()
-                                            .getExtras()
-                                            .getLong("android.media.extra.DOWNLOAD_STATUS")
-                                    == 2,
-                    "Downloaded episode displayed in car");
+                    compatItem(compat, first.id).getDescription().getExtras()
+                            .getLong("android.media.extra.DOWNLOAD_STATUS") == 2,
+                    "Downloaded episode indicator available in the car");
             request(fixture, "offline");
             store.setAutoDelete(true);
             controls.playFromMediaId(first.id, null);
@@ -604,7 +582,7 @@ public final class PlaybackSmoke extends Instrumentation {
             }
         } finally {
             store.setAutoDownload(false);
-            store.setShowName("");
+            store.renameSubscription(fixtureKey, "");
             request(fixture, "reset");
             runOnMainSync(
                     () -> {
@@ -617,10 +595,7 @@ public final class PlaybackSmoke extends Instrumentation {
 
     private static void verifyTabIcons(Context context, List<MediaBrowser.MediaItem> tabs) {
         int[] expected = {
-            R.drawable.ic_car_tab_podcasts,
-            R.drawable.ic_car_tab_episodes,
-            R.drawable.ic_car_tab_downloads,
-            R.drawable.ic_car_tab_unplayed
+            R.drawable.ic_car_tab_podcasts
         };
         HashSet<Integer> silhouettes = new HashSet<>();
         for (int i = 0; i < tabs.size(); i++) {
@@ -846,7 +821,7 @@ public final class PlaybackSmoke extends Instrumentation {
         store.setAutoPlayNext(true);
         store.setDownloadOnPlay(true);
         store.publishPhonePlaybackOrder(
-                new Store.PhonePlaybackOrder(List.of(next.id, first.id), 0, false));
+                List.of(first.id, next.id));
         try {
             controls.prepareFromMediaId(first.id, null);
             await(
@@ -888,21 +863,20 @@ public final class PlaybackSmoke extends Instrumentation {
             store.setDownloadOnPlay(false);
             store.setListened(first.id, false);
             store.setListened(hidden.id, false);
+            // Keep the car fixture to two unplayed episodes so the expected first row is known.
+            for (Feed.Episode episode : store.feed.episodes) {
+                if (!episode.id.equals(first.id) && !episode.id.equals(hidden.id))
+                    store.setListened(episode.id, true);
+            }
             List<MediaBrowser.MediaItem> tabs = children(browser, browser.getRoot());
-            List<MediaBrowser.MediaItem> carList = children(browser, tabs.get(3).getMediaId());
-            MediaBrowser.MediaItem sort = carList.get(0);
-            check(
-                    sort.isBrowsable()
-                            && "Show newest first".contentEquals(sort.getDescription().getTitle()),
-                    "Car Unplayed gives access to newest-first view");
-            List<MediaBrowser.MediaItem> newest = children(browser, sort.getMediaId());
-            check(
-                    hidden.id.equals(PlaybackOrder.episodeId(newest.get(0).getMediaId())),
-                    "Newest-first view reverses the unplayed list");
-            MediaBrowser.MediaItem carStart = carList.get(1);
+            List<MediaBrowser.MediaItem> shows = children(browser, tabs.get(0).getMediaId());
+            List<MediaBrowser.MediaItem> carList = children(browser, shows.get(0).getMediaId());
+            check(carList.size() == 2 && carList.stream().allMatch(MediaBrowser.MediaItem::isPlayable),
+                    "Podcast contains only the two unplayed episodes");
+            MediaBrowser.MediaItem carStart = carList.get(0);
             check(
                     first.id.equals(PlaybackOrder.episodeId(carStart.getMediaId())),
-                    "Unplayed defaults to its oldest episode and preserves the queue ID");
+                    "Podcast starts with its oldest unplayed episode and preserves queue ID");
             controls.playFromMediaId(carStart.getMediaId(), null);
             await(
                     () -> hasState(media, PlaybackState.STATE_PLAYING) && idIs(media, first.id),
@@ -915,7 +889,7 @@ public final class PlaybackSmoke extends Instrumentation {
                                     && idIs(media, hidden.id)
                                     && hasState(media, PlaybackState.STATE_PLAYING),
                     15000,
-                    "Car follows its selected tab toward the newer episode");
+                    "Car follows the selected podcast toward the newer episode");
             check(
                     store.downloadState(hidden.id) == Store.NONE,
                     "Switching download on play off stops automatic downloads");

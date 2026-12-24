@@ -7,11 +7,11 @@ The Android sources are in [app/src/main/java/app/singleshow/podcast](app/src/ma
 | Area | Start here | Responsibility |
 | --- | --- | --- |
 | Activity | `MainActivity.kt`, `PhonePlayback.kt`, `ChapterPicker.kt` | Activity lifecycle, media connection and document results |
-| Library | `LibraryScreen.kt`, `EpisodeList.kt`, `EpisodeSelection.kt` | Navigation, visible episodes, filters and batch actions |
+| Library | `LibraryScreen.kt`, `EpisodeList.kt`, `EpisodeSelection.kt` | Navigation, visible episodes and batch actions |
 | Player | `PlayerOverlay.kt`, `EpisodeScreen.kt`, `PlayerLayout.kt`, `CompactPlayer.kt` | Expansion gestures and compact, stacked and dual-pane layouts |
 | Chapters and notes | `ChapterState.kt`, `EpisodeDetails.kt`, `ChapterList.kt`, `EpisodeChapters.java` | Chapter sources, saved imports, linked notes and navigation |
 | Playback | `Playback.java`, `PlaybackOrder.java` | Media session, audio focus, progress, notification and autoplay |
-| Android Auto | `CarLibrary.java`, `CarEpisodeRoute.java`, `CarPodcastRoute.java` | Browse rows, page IDs, sort direction and playback order |
+| Android Auto | `CarLibrary.java`, `CarEpisodeRoute.java`, `CarPodcastRoute.java` | Podcast folders, unplayed episode pages and playback order |
 | Library data | `Store.java`, `Feed.java`, `StableIds.java` | Catalog snapshots, subscriptions, preferences, feed parsing and identity |
 | Downloads | `EpisodeDownloads.java`, `EpisodeArchive.java` | DownloadManager rows, retries, folder placement and archived episodes |
 | Requests and artwork | `PodcastHttp.java`, `ArtworkCache.java`, `Artwork.kt` | Allowed URLs, response limits, cached thumbnails and large previews |
@@ -21,7 +21,7 @@ The static site and privacy policy live in [docs](docs/). The local playback ser
 
 ## Behavior to preserve
 
-- The phone publishes its visible episode IDs after filtering. Android Auto keeps the order of the entire selected list, including rows on other pages. Choose the next episode before marking the current one played. A different podcast ends autoplay.
+- The phone publishes its visible oldest-first episode IDs. Played episodes are excluded. Manual skips follow the visible order. Android Auto keeps the order of the entire selected list, including rows on other pages. Choose the next episode before marking the current one played. A different podcast ends autoplay.
 - Treat feed URLs and episode IDs as persistent identity. The original single-feed format and newer namespaced episodes both have existing data on disk. Keep the ID prefixes, hash input, cache names and backup keys compatible.
 - Use the `Store` monitor when changing download rows and the catalog together. Network probes and document copies run outside the monitor. Recheck the row and destination before committing a copy. Delete the staging file only after verification and a successful commit.
 - Register the folder picker before the chapter picker. Save the pending chapter episode ID across activity recreation so the result returns to the correct episode.
@@ -48,7 +48,7 @@ adb shell am instrument -w -e feed http://10.0.2.2:19879/feed.xml app.ramblepodc
 
 The loopback fixture is debug-only. Don’t use an actual private RSS URL in tests or logs.
 
-For Android Auto, check Unplayed in both directions. With autoplay enabled, finish two adjacent episodes of the same show, then check that it stops at a different show. In Now Playing, test both seek buttons and change speed while playing and paused. The host can put the speed button in the extra controls.
+For Android Auto, check that Podcasts is the only tab and both individual podcasts and All episodes show unplayed episodes oldest first. With autoplay enabled, finish two adjacent episodes of the same show, then check that it stops at a different show. In Now Playing, test both seek buttons and change speed while playing and paused. The host can put the speed button in the extra controls.
 
 The car speed drawables are checked in. To regenerate them, run `python3 tests/generate_car_speed_icons.py`.
 
