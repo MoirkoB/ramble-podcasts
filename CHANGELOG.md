@@ -1,5 +1,12 @@
 # Changes
 
+## 1.5.11
+
+- Rename the code namespace to `app.ramblepodcast` and organise packages by responsibility.
+- Share artwork decoding, episode-date ordering and Android Auto browse routes.
+- Remove redundant tests and update developer documentation.
+- Restore existing background jobs after an app update.
+
 ## 1.5.10
 
 - Show only unplayed episodes in the phone library, oldest first; remove the remaining list toggle.

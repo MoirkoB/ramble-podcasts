@@ -4,15 +4,15 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 android {
-    namespace = "app.singleshow.podcast"
+    namespace = "app.ramblepodcast"
     compileSdk = 36
     defaultConfig {
         applicationId = "app.ramblepodcast"
         minSdk = 28
         targetSdk = 36
-        testInstrumentationRunner = "app.singleshow.podcast.PlaybackSmoke"
-        versionCode = 42
-        versionName = "1.5.10"
+        testInstrumentationRunner = "app.ramblepodcast.playback.PlaybackSmoke"
+        versionCode = 43
+        versionName = "1.5.11"
     }
     buildTypes {
         release {

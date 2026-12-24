@@ -1,27 +1,35 @@
 # Ramble
 
-Ramble is an Android podcast player with a simple library and playback controls you can reach quickly. Follow several shows, browse one at a time or all at once, and pick up where you left off.
+Ramble is a podcast player for Android, with a focus on simplicity, foldable phones and Android Auto.
 
-- **Library:** Add RSS feeds, including private feeds, or bring subscriptions over with OPML. Browse unplayed episodes oldest first.
-- **Listening:** Stream or download episodes, jump to chapters, and set playback speed per show. Choose where downloads go and whether to use Wi-Fi only.
-- **Foldables:** The player can put episode details beside playback on a large inner display. On short cover screens, playback takes priority and details open separately.
-- **Android Auto:** Choose a podcast or browse all unplayed episodes, oldest first, and play through the car’s media interface. The car decides which extra controls to show.
-- **Backups and sync:** Export subscriptions and settings. Optional Google Drive sync shares listening progress and played status between phones, not feeds or audio.
+## Features
 
-## Build from source
+- RSS subscriptions, including private feeds, and OPML import/export.
+- Unplayed episodes, oldest first, across all active podcasts or one podcast at a time.
+- Streaming, offline downloads, automatic downloads and per-podcast playback speed.
+- Episode chapters, including JSON and YouTube comment imports.
+- Compact and dual-pane layouts for foldable screens.
+- Android Auto browsing and playback controls.
+- Local backups and optional listening-progress sync through Google Drive.
 
-Use JDK 21, Android SDK Platform 36 and Build Tools 35. Open the repo in Android Studio, or run the included Gradle wrapper:
+Ramble requires Android 9 or later. No account is required for playback.
+
+## Build
+
+Open the project in Android Studio with JDK 21, Android SDK 36 and Build Tools 35.
 
 ```sh
-./gradlew :app:assembleDebug :app:testReleaseUnitTest :app:lintRelease
+./gradlew :app:assembleDebug
 ```
 
-On Windows use `gradlew.bat`. The debug APK is written to `app/build/outputs/apk/debug/`. The project has no default subscriptions and does not require Google credentials for ordinary playback. See [DEVELOPMENT.md](DEVELOPMENT.md) for testing, release signing and Drive setup.
+On Windows use `gradlew.bat`. The APK is in `app/build/outputs/apk/debug/`.
 
-## Website
+See [DEVELOPMENT.md](DEVELOPMENT.md) for the code structure, tests and release builds.
 
-The static site and privacy policy are in [docs](docs/). View them locally with `python3 -m http.server 8000 --directory docs`. If this repo hosts the site, set GitHub Pages to `main` and `/docs`. If the site lives in a separate Pages repo, keep its existing URLs, including `privacy.html`, when updating it.
+## Links
 
-## Reporting an issue
+- [Changelog](CHANGELOG.md)
+- [Privacy policy](docs/privacy.html)
+- [Website source](docs/)
 
-Include the app version, device and steps to reproduce it. For Android Auto, say whether you were on a car display or the Desktop Head Unit. Leave out private feed URLs, Google account details, backups and any personal information in a log.
+When reporting a bug, include the app version, device and steps to reproduce it. Don't include private RSS URLs or account details.
