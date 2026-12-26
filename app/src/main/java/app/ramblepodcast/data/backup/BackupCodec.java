@@ -42,7 +42,8 @@ public final class BackupCodec {
                                     "wifi",
                                     "autoDelete",
                                     "swapUnfoldedPlayer",
-                                    "openPlayerOnLaunch")));
+                                    "openPlayerOnLaunch",
+                                    "newEpisodeNotifications")));
 
     public static final class FeedRecord {
         public final String url, title, alias;

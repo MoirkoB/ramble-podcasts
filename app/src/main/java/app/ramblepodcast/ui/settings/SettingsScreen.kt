@@ -9,6 +9,7 @@ import app.ramblepodcast.BuildConfig
 
 import app.ramblepodcast.R
 import app.ramblepodcast.data.Store
+import app.ramblepodcast.data.NewEpisodeNotifications
 
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
@@ -138,7 +139,12 @@ internal fun SettingsScreen(
     onDownloads: () -> Unit,
     onBackup: () -> Unit,
     revision: Int,
+    onEpisodeNotifications: (Boolean) -> Unit,
 ) {
+    val context = LocalContext.current
+    val notificationsEnabled = remember(revision) {
+        store.newEpisodeNotifications() && NewEpisodeNotifications.allowed(context)
+    }
     LazyColumn(
         modifier,
         contentPadding = PaddingValues(20.dp),
@@ -149,6 +155,15 @@ internal fun SettingsScreen(
             ListItem(
                 headlineContent = { Text("Manage podcasts") },
                 modifier = Modifier.clickable(role = Role.Button, onClick = onPodcasts),
+            )
+            ListItem(
+                headlineContent = { Text("New episode notifications") },
+                modifier = Modifier.toggleable(
+                    value = notificationsEnabled,
+                    role = Role.Switch,
+                    onValueChange = onEpisodeNotifications,
+                ),
+                trailingContent = { Switch(checked = notificationsEnabled, onCheckedChange = null) },
             )
         }
         item {

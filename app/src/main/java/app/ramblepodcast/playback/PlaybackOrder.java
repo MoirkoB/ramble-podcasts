@@ -4,6 +4,7 @@ import app.ramblepodcast.data.EpisodeDates;
 import app.ramblepodcast.data.Feed;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -66,6 +67,23 @@ public final class PlaybackOrder {
         List<Feed.Episode> ordered = new ArrayList<>(episodes);
         EpisodeDates.sort(ordered, true);
         return ordered;
+    }
+
+    /** A feed object is an immutable catalog snapshot. Reuse its chronological IDs. */
+    static final class OldestIds {
+        private Feed snapshot;
+        private List<String> ids = Collections.emptyList();
+
+        List<String> forFeed(Feed feed) {
+            if (snapshot != feed) {
+                List<String> sorted = new ArrayList<>();
+                if (feed != null)
+                    for (Feed.Episode episode : oldestFirst(feed.episodes)) sorted.add(episode.id);
+                ids = Collections.unmodifiableList(sorted);
+                snapshot = feed;
+            }
+            return ids;
+        }
     }
 
     static String adjacent(

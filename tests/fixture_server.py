@@ -6,6 +6,7 @@ import http.server
 import io
 import re
 import struct
+import threading
 import wave
 import zlib
 from urllib.parse import urlsplit
@@ -52,6 +53,8 @@ def feed(host, published, title="Fixture show"):
 class Fixture(http.server.BaseHTTPRequestHandler):
     audio_disabled = False
     published = False
+    audio_ready = threading.Event()
+    audio_ready.set()
 
     def do_GET(self):
         self.respond(False)
@@ -67,6 +70,7 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         elif path == "/reset":
             type(self).audio_disabled = False
             type(self).published = False
+            type(self).audio_ready.set()
             body, content_type = b"ready", "text/plain"
         elif path == "/publish":
             type(self).published = True
@@ -74,6 +78,12 @@ class Fixture(http.server.BaseHTTPRequestHandler):
         elif path == "/offline":
             type(self).audio_disabled = True
             body, content_type = b"offline", "text/plain"
+        elif path == "/hold-audio":
+            type(self).audio_ready.clear()
+            body, content_type = b"held", "text/plain"
+        elif path == "/release-audio":
+            type(self).audio_ready.set()
+            body, content_type = b"released", "text/plain"
         elif path.startswith("/audio/") and not type(self).audio_disabled:
             body, content_type = AUDIO, "audio/wav"
         elif path == "/art/red.png":
@@ -106,6 +116,8 @@ class Fixture(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Range", span)
         self.end_headers()
         if not head_only:
+            if path.startswith("/audio/"):
+                type(self).audio_ready.wait(15)
             try:
                 self.wfile.write(body)
             except (BrokenPipeError, ConnectionResetError):

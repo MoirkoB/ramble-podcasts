@@ -1,5 +1,15 @@
 # Changes
 
+## 1.5.16
+
+- Start and resume playback without waiting for Drive progress sync, including Android Auto. Keep progress sync in the background.
+- Publish the paused state before saving and syncing progress. Reuse chronological episode order when publishing media session controls.
+
+## 1.5.15
+
+- Notify when feed scans discover new episodes, combining unread alerts across podcasts.
+- Add a global notification switch in Settings.
+
 ## 1.5.14
 
 - Preserve the original identity of removed migrated podcasts in portable backups so re-adding the same feed retains listening history.

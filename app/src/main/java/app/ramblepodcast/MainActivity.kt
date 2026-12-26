@@ -1,8 +1,9 @@
 package app.ramblepodcast
- 
+
 import app.ramblepodcast.artwork.PodcastThemeArtwork
 import app.ramblepodcast.data.Feed
 import app.ramblepodcast.data.JobSchedules
+import app.ramblepodcast.data.NewEpisodeNotifications
 import app.ramblepodcast.data.Store
 import app.ramblepodcast.data.sync.ListeningSync
 import app.ramblepodcast.data.sync.ListeningSyncJob
@@ -11,7 +12,12 @@ import app.ramblepodcast.ui.library.LibraryScreen
 import app.ramblepodcast.ui.player.ChapterPicker
 import app.ramblepodcast.ui.player.PhonePlayback
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -75,6 +81,65 @@ class MainActivity : ComponentActivity() {
     // Keep result launchers registered in the same order across activity recreation.
     private val chapterPicker = ChapterPicker(this)
     private var chapterImportRevision by mutableIntStateOf(0)
+    private var notificationOpenRequest by mutableIntStateOf(0)
+    private var requestingNotifications = false
+    private var refreshOnLaunch = false
+    private val notificationPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            requestingNotifications = false
+            if (!granted) store.setNewEpisodeNotifications(false)
+            revision++
+            refreshOnLaunchIfReady()
+        }
+
+    private fun refreshOnLaunchIfReady() {
+        if (refreshOnLaunch && !requestingNotifications) {
+            refreshOnLaunch = false
+            store.refresh()
+        }
+    }
+
+    private fun needsNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+
+    private fun notificationPermissionAsked(): Boolean =
+        getPreferences(Context.MODE_PRIVATE).getBoolean("newEpisodePermissionAsked", false)
+
+    private fun requestNotificationPermission() {
+        if (requestingNotifications) return
+        requestingNotifications = true
+        getPreferences(Context.MODE_PRIVATE).edit().putBoolean("newEpisodePermissionAsked", true).apply()
+        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        if (store.hasFeed() && store.newEpisodeNotifications() &&
+            needsNotificationPermission() && !notificationPermissionAsked()) requestNotificationPermission()
+    }
+
+    private fun setEpisodeNotifications(enabled: Boolean) {
+        store.setNewEpisodeNotifications(enabled)
+        if (!enabled) return
+        if (needsNotificationPermission() &&
+            (!notificationPermissionAsked() ||
+                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+            requestNotificationPermission()
+        } else if (!NewEpisodeNotifications.allowed(this)) {
+            val settings = if (needsNotificationPermission() || !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+            } else {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, NewEpisodeNotifications.CHANNEL)
+            }.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            try {
+                startActivity(settings)
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(this, "Enable notifications in Android settings.", Toast.LENGTH_SHORT).show()
+            }
+        }
+        revision++
+    }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
@@ -113,7 +178,10 @@ class MainActivity : ComponentActivity() {
                     return
                 }
                 revision++
-                if (intent?.getBooleanExtra(Store.CATALOG_CHANGED, false) == true) catalogRevision++
+                if (intent?.getBooleanExtra(Store.CATALOG_CHANGED, false) == true) {
+                    catalogRevision++
+                    maybeRequestNotificationPermission()
+                }
             }
         }
 
@@ -121,10 +189,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         store = Store.get(this)
+        NewEpisodeNotifications.configure(this)
+        if (savedInstanceState == null && intent.action == NewEpisodeNotifications.OPEN_LIBRARY)
+            notificationOpenRequest++
         chapterPicker.pendingEpisodeId = savedInstanceState?.getString("chapterPickerEpisodeId")
         chapterImportRevision = store.chapterImportGeneration()
 
-        player = PhonePlayback(this, store, restored = savedInstanceState != null)
+        player = PhonePlayback(this, store, restored = savedInstanceState != null || notificationOpenRequest > 0)
         setContent {
             var podcastKey by rememberSaveable { mutableStateOf<String?>(null) }
             val subscriptions = remember(revision) { store.subscriptions() }
@@ -147,11 +218,26 @@ class MainActivity : ComponentActivity() {
                     chooseFolder = ::chooseFolder,
                     useAppStorage = ::useAppStorage,
                     onDownload = ::queueDownload,
+                    notificationOpenRequest = notificationOpenRequest,
+                    onEpisodeNotifications = ::setEpisodeNotifications,
                 )
             }
         }
         JobSchedules.restore(this)
-        if (store.hasFeed()) store.refresh()
+        refreshOnLaunch = store.hasFeed()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.action == NewEpisodeNotifications.OPEN_LIBRARY) notificationOpenRequest++
+    }
+
+    override fun onResume() {
+        super.onResume()
+        revision++
+        maybeRequestNotificationPermission()
+        refreshOnLaunchIfReady()
     }
 
     override fun onStart() {

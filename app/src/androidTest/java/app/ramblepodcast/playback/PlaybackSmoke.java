@@ -30,6 +30,8 @@ import app.ramblepodcast.artwork.ArtworkBitmaps;
 import app.ramblepodcast.data.Feed;
 import app.ramblepodcast.data.StableIds;
 import app.ramblepodcast.data.Store;
+import app.ramblepodcast.data.sync.ListeningSync;
+import app.ramblepodcast.data.sync.ProgressSyncState;
 import app.ramblepodcast.data.SubscriptionVisibility.Surface;
 import app.ramblepodcast.ui.player.CommentChapters;
 
@@ -40,6 +42,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -504,6 +507,7 @@ public final class PlaybackSmoke extends Instrumentation {
                                     && store.position(first.id) > 0,
                     5_000,
                     "Pause position persisted");
+            exerciseResponsivePlayback(context, store, media, first);
             long paused = store.position(first.id);
             controls.sendCustomAction(carSpeedAction(media).getAction(), null);
             await(
@@ -577,7 +581,7 @@ public final class PlaybackSmoke extends Instrumentation {
             check(idIs(media, first.id), "No surprise autoplay of the next episode");
 
             request(fixture, "reset");
-            controls.playFromMediaId(second.id, null);
+            exerciseBufferingPlayback(fixture, media, second);
             await(
                     () -> hasSessionArtwork(media, second.id, false),
                     5000,
@@ -903,6 +907,126 @@ public final class PlaybackSmoke extends Instrumentation {
         } finally {
             runOnMainSync(browser::disconnect);
         }
+    }
+
+    /**
+     * The same platform session used by Android Auto must respond while Drive work is stalled.
+     * Hold the real worker before enabling a fixture owner, so no sign-in or network occurs.
+     */
+    private void exerciseResponsivePlayback(
+            Context context, Store store, MediaController media, Feed.Episode episode) throws Exception {
+        ListeningSync sync = ListeningSync.get(context);
+        check(!sync.enabled(), "Responsiveness test requires a fresh, disconnected fixture");
+        java.lang.reflect.Field field = ListeningSync.class.getDeclaredField("worker");
+        field.setAccessible(true);
+        ExecutorService worker = (ExecutorService) field.get(sync);
+        CountDownLatch blocked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        worker.execute(() -> {
+            blocked.countDown();
+            try {
+                release.await(45, TimeUnit.SECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        android.content.SharedPreferences prefs =
+                context.getSharedPreferences("listening_sync", Context.MODE_PRIVATE);
+        try {
+            check(blocked.await(3, TimeUnit.SECONDS), "Sync worker held by fixture");
+            check(prefs.edit().putString("owner", "fixture-blocked-sync").commit(),
+                    "Enable sync without a real account");
+            MediaController.TransportControls controls = media.getTransportControls();
+            controls.play();
+            await(() -> hasState(media, PlaybackState.STATE_PLAYING), 750,
+                    "Warm transport Play does not wait for the 900 ms sync deadline");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 750,
+                    "Pause published while cloud sync is stalled");
+            runOnMainSync(() -> {});
+            // Explicit rapid Play then Pause must cancel any pending start.
+            controls.play();
+            controls.pause();
+            SystemClock.sleep(1100);
+            check(hasState(media, PlaybackState.STATE_PAUSED),
+                    "No delayed Play after a rapid Pause while sync is held");
+            // Receive a remote progress update while paused, then resume at the new point.
+            java.lang.reflect.Method syncKey = Store.class.getDeclaredMethod("syncKey", Feed.Episode.class);
+            syncKey.setAccessible(true);
+            String key = (String) syncKey.invoke(store, episode);
+            String localDevice = prefs.getString("device", "");
+            String otherDevice = "0123456789abcdef0123456789abcdef";
+            check(!localDevice.equals(otherDevice), "Fixture remote device differs");
+            long target = Math.min(12_000, store.position(episode.id) + 2_000);
+            java.util.Map<String, ProgressSyncState.Entry> remote =
+                    java.util.Map.of(key, new ProgressSyncState.Entry(
+                            otherDevice, System.currentTimeMillis() + 10_000, target, 24_000, false));
+            long before = store.remoteProgressRevision(episode.id);
+            store.mergeSyncProgress(remote, localDevice);
+            check(store.remoteProgressRevision(episode.id) > before
+                            && store.position(episode.id) == target,
+                    "Paused item accepts newer synced progress");
+            controls.play();
+            await(() -> hasState(media, PlaybackState.STATE_PLAYING)
+                            && position(media) >= target - 300,
+                    12_000, "Resume uses newer remote position already received");
+            long protectedRevision = store.remoteProgressRevision(episode.id);
+            store.mergeSyncProgress(java.util.Map.of(key, new ProgressSyncState.Entry(
+                    otherDevice, System.currentTimeMillis() + 20_000, 20_000, 24_000, false)), localDevice);
+            check(store.remoteProgressRevision(episode.id) == protectedRevision,
+                    "Active playback position is protected from late remote progress");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 750,
+                    "Paused after remote-position resume");
+            runOnMainSync(() -> {});
+            controls.playFromMediaId(PlaybackOrder.carMediaId("all", episode.id), null);
+            await(() -> hasState(media, PlaybackState.STATE_PLAYING), 750,
+                    "Selecting the current episode from the car also resumes immediately");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 750,
+                    "Car Pause does not wait for cloud sync");
+            runOnMainSync(() -> {});
+            // Restore the ordinary phone queue for the following continuation assertions.
+            controls.playFromMediaId(episode.id, null);
+            await(() -> hasState(media, PlaybackState.STATE_PLAYING), 750,
+                    "Unscoped episode selection also resumes promptly");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 750,
+                    "Paused again after restoring normal queue");
+            runOnMainSync(() -> {});
+        } finally {
+            // Clear the fixture before releasing the real worker so no Google request runs.
+            prefs.edit().remove("owner").commit();
+            release.countDown();
+        }
+    }
+
+    private static void exerciseBufferingPlayback(
+            Uri fixture, MediaController media, Feed.Episode episode) throws Exception {
+        MediaController.TransportControls controls = media.getTransportControls();
+        request(fixture, "hold-audio");
+        try {
+            controls.playFromMediaId(episode.id, null);
+            await(() -> idIs(media, episode.id) && hasState(media, PlaybackState.STATE_BUFFERING),
+                    5000, "Stream genuinely buffering");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 1500,
+                    "Pause while the stream is still buffering");
+            controls.play();
+            await(() -> hasState(media, PlaybackState.STATE_BUFFERING), 1500,
+                    "Play while still buffering keeps truthful buffering state");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 1500,
+                    "Second Pause cancels buffered Play");
+        } finally {
+            request(fixture, "release-audio");
+        }
+        // Cross the old delayed-Play deadline after the media server resumes.
+        SystemClock.sleep(1100);
+        check(hasState(media, PlaybackState.STATE_PAUSED), "No late start after buffering");
+        controls.play();
+        await(() -> hasState(media, PlaybackState.STATE_PLAYING), 12_000,
+                "Pause then Play resumes the prepared stream");
     }
 
     private static boolean reportsSpeed(MediaController media, String id, float speed) {

@@ -104,6 +104,8 @@ public final class Playback extends MediaBrowserServiceCompat {
     private long sessionArtworkGeneration, retryArtworkAfter;
     private CarLibrary carLibrary;
     private List<String> pinnedCarOrder;
+    private final PlaybackOrder.OldestIds phoneOldest = new PlaybackOrder.OldestIds();
+    private final PlaybackOrder.OldestIds carOldest = new PlaybackOrder.OldestIds();
     private String continuationScope;
     private String advancedFrom, advancedTo;
     private boolean streamingSource;
@@ -120,7 +122,6 @@ public final class Playback extends MediaBrowserServiceCompat {
     private Store store;
     private ListeningSync listeningSync;
     private long playbackSyncRevision;
-    private long pendingPlay;
     private AudioManager audio;
     private AudioFocusRequest focus;
     private NotificationManager notifications;
@@ -140,6 +141,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     private boolean ended;
     private boolean explicitSeekDuringLoad;
     private boolean requestedInitialRefresh;
+    private boolean requestedInitialSync;
     private long positionMs;
     private long requestedSeek = -1;
     private long queuedSeek = -1;
@@ -256,6 +258,11 @@ public final class Playback extends MediaBrowserServiceCompat {
     @Override
     public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
         if (!CarClients.allows(this, clientPackageName, clientUid)) return null;
+        // Pull progress before the user presses Play, without blocking the browser.
+        if (!requestedInitialSync && listeningSync.enabled()) {
+            requestedInitialSync = true;
+            listeningSync.kick(null);
+        }
         if (store.carFeed == null
                 && store.visibleSubscriptionCount(Surface.CAR) > 0
                 && !requestedInitialRefresh) {
@@ -592,28 +599,16 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void playResume(Surface surface) {
-        afterSync(() -> playResumeLocal(surface));
+        playImmediately(() -> playResumeLocal(surface));
     }
 
-    private void afterSync(Runnable play) {
-        long sequence = ++pendingPlay;
-        if (!listeningSync.enabled() || wanted || playerRunning) {
-            play.run();
-            return;
-        }
-        // Never block offline playback. Whichever finishes first (sync or the deadline) wins.
-        Runnable resume =
-                () -> {
-                    if (destroyed || pendingPlay != sequence) return;
-                    pendingPlay++;
-                    play.run();
-                };
-        handler.postDelayed(resume, 900L);
-        listeningSync.kick(
-                () -> {
-                    handler.removeCallbacks(resume);
-                    resume.run();
-                });
+    private void playImmediately(Runnable play) {
+        boolean refreshProgress = !wanted && !playerRunning && listeningSync.enabled();
+        // Responsive transport commands use the progress already available on this device.
+        // requestPlay/prepare protect the selected episode before a background merge can
+        // change its position; a late network response must not delay or interrupt audio.
+        play.run();
+        if (refreshProgress && wanted) listeningSync.kick(null);
     }
 
     private boolean remotePositionChanged(Feed.Episode episode) {
@@ -624,6 +619,8 @@ public final class Playback extends MediaBrowserServiceCompat {
 
     private void playResumeLocal(Surface surface) {
         if (current != null) {
+            // Freeze the synced snapshot before checking its revision or reusing the player.
+            store.protectSyncPosition(current.id);
             if (remotePositionChanged(current)) {
                 choose(current, true);
                 return;
@@ -670,6 +667,12 @@ public final class Playback extends MediaBrowserServiceCompat {
         return store.findVisible(id, surface) != null && !store.listened(id);
     }
 
+    private List<String> oldestIds(Surface surface) {
+        return surface == Surface.CAR
+                ? carOldest.forFeed(store.carFeed)
+                : phoneOldest.forFeed(store.feed);
+    }
+
     private Feed.Episode adjacentEpisode(boolean next) {
         if (current == null) return null;
         Surface surface = playbackSurface();
@@ -677,29 +680,19 @@ public final class Playback extends MediaBrowserServiceCompat {
                 PlaybackOrder.PHONE.equals(continuationScope)
                         ? store.phonePlaybackOrder()
                         : pinnedCarOrder;
-        // A completed phone episode may disappear from the visible list. Retain it only as
-        // an anchor so manual Next can still reach the next remaining visible episode.
+        Predicate<String> available = id -> isUnplayedAvailable(id, surface);
+        // Keep the completed item as an anchor. Filter only when walking to the next item,
+        // avoiding repeated date parsing and per-episode store lookups for every state update.
         if (PlaybackOrder.PHONE.equals(continuationScope)
                 && !order.contains(current.id)
                 && store.listened(current.id)) {
             Set<String> visible = new HashSet<>(order);
-            List<String> anchored = new ArrayList<>();
-            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list(surface))) {
-                if (episode.id.equals(current.id) || visible.contains(episode.id))
-                    anchored.add(episode.id);
-            }
-            order = anchored;
+            order = oldestIds(surface);
+            available = id -> visible.contains(id) && isUnplayedAvailable(id, surface);
         } else if (continuationScope == null || order == null) {
-            List<String> unplayed = new ArrayList<>();
-            for (Feed.Episode episode : PlaybackOrder.oldestFirst(list(surface))) {
-                if (episode.id.equals(current.id) || isUnplayedAvailable(episode.id, surface))
-                    unplayed.add(episode.id);
-            }
-            order = unplayed;
+            order = oldestIds(surface);
         }
-        return store.find(
-                PlaybackOrder.adjacent(
-                        order, current.id, next, id -> isUnplayedAvailable(id, surface)));
+        return store.find(PlaybackOrder.adjacent(order, current.id, next, available));
     }
 
     private void skip(boolean next) {
@@ -733,23 +726,14 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         if (play && offset < 0) {
             Feed.Episode selected = episode;
-            afterSync(
-                    () -> {
-                        // A subscription may be disabled during the short sync wait.
-                        Feed.Episode visible = store.findVisible(id, surface);
-                        if (visible == null
-                                && surface == Surface.PHONE
-                                && current != null
-                                && current.id.equals(id)) visible = selected;
-                        choose(visible, true);
-                    });
+            playImmediately(() -> choose(selected, true));
             return;
         }
-        pendingPlay++;
         if (episode == null || offset < 0 || offset > Integer.MAX_VALUE) {
             choose(episode, play);
             return;
         }
+        if (play) store.protectSyncPosition(episode.id);
         if (current != null
                 && id.equals(current.id)
                 && player != null
@@ -773,6 +757,7 @@ public final class Playback extends MediaBrowserServiceCompat {
             }
             return;
         }
+        if (play) store.protectSyncPosition(episode.id);
         if (current != null
                 && episode.id.equals(current.id)
                 && player != null
@@ -954,7 +939,6 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void pause(boolean transientLoss) {
-        pendingPlay++;
         boolean wasPlaying = playerRunning;
         wanted = false;
         resumeAfterFocusLoss = transientLoss;
@@ -966,12 +950,13 @@ public final class Playback extends MediaBrowserServiceCompat {
             }
         }
         playerRunning = false;
+        // The player has paused. Update Android Auto immediately; persistence and sync follow.
+        if (current != null) publish(PlaybackState.STATE_PAUSED, null);
         if (!transientLoss) abandonFocus();
         savePosition();
         if (wasPlaying && current != null) listeningSync.record(store, current.id);
         if (!transientLoss) store.protectSyncPosition(null);
         if (current != null) {
-            publish(PlaybackState.STATE_PAUSED, null);
             notifyChildrenChanged(RECENT);
             notifyChildrenChanged(EPISODES);
         }
@@ -1102,7 +1087,6 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void stopPlayback() {
-        pendingPlay++;
         savePosition();
         if (current != null && playerRunning) listeningSync.record(store, current.id);
         store.protectSyncPosition(null);
@@ -1115,7 +1099,6 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void fail(String friendly) {
-        pendingPlay++;
         savePosition();
         if (current != null && playerRunning) listeningSync.record(store, current.id);
         store.protectSyncPosition(null);

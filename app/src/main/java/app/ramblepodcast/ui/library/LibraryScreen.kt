@@ -68,6 +68,8 @@ internal fun LibraryScreen(
     chooseFolder: () -> Unit,
     useAppStorage: () -> Unit,
     onDownload: (Feed.Episode) -> Unit,
+    notificationOpenRequest: Int,
+    onEpisodeNotifications: (Boolean) -> Unit,
 ) {
     val feed = remember(revision) { store.feed }
     val hasFeed = remember(revision) { store.hasFeed() }
@@ -129,6 +131,21 @@ internal fun LibraryScreen(
         onPodcastSelected(key)
         exitSelection()
         scope.launch { listState.scrollToItem(0) }
+    }
+    LaunchedEffect(notificationOpenRequest) {
+        if (notificationOpenRequest == 0) return@LaunchedEffect
+        player.consumeStartupPlayerId()
+        settings = false
+        podcastsOpen = false
+        backupOpen = false
+        downloadManagerOpen = false
+        editFeed = false
+        speedEpisode = null
+        confirmDelete = null
+        settlePlayer(false)
+        choosePodcast(null)
+        exitSelection()
+        listState.scrollToItem(0)
     }
     LaunchedEffect(podcastKey, selectedPodcastKey, subscriptions) {
         if (podcastKey != null && selectedPodcastKey == null && subscriptions.isNotEmpty()) {
@@ -356,6 +373,7 @@ internal fun LibraryScreen(
                             { downloadManagerOpen = true },
                             { backupOpen = true },
                             revision,
+                            onEpisodeNotifications,
                         )
 
                     subscriptions.isNotEmpty() && activePodcasts.isEmpty() ->

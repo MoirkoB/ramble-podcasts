@@ -222,10 +222,11 @@ public final class Store {
 
     static boolean shouldAutoDownload(
             boolean baseline, boolean known, boolean enabled, long published, long newest) {
-        return !baseline
-                && !known
-                && enabled
-                && (published == Long.MIN_VALUE || published >= newest);
+        return enabled && isNewRelease(baseline, known, published, newest);
+    }
+
+    static boolean isNewRelease(boolean baseline, boolean known, long published, long newest) {
+        return !baseline && !known && (published == Long.MIN_VALUE || published >= newest);
     }
 
     private static Feed namespace(Source source, Feed raw) {
@@ -509,6 +510,7 @@ public final class Store {
             for (String flag : BackupCodec.FLAGS) main.remove(flag);
             BackupCodec.apply(main, backup.library);
             main.apply();
+            if (!newEpisodeNotifications()) NewEpisodeNotifications.cancel(app);
             labels.apply();
             SharedPreferences.Editor player = playerSettings.edit();
             for (BackupCodec.FeedRecord record : backup.feeds) {
@@ -635,6 +637,20 @@ public final class Store {
         changed(false);
     }
 
+    public boolean newEpisodeNotifications() {
+        return preferences.getBoolean("newEpisodeNotifications", true);
+    }
+
+    public synchronized void setNewEpisodeNotifications(boolean enabled) {
+        preferences.edit().putBoolean("newEpisodeNotifications", enabled).apply();
+        if (!enabled) NewEpisodeNotifications.cancel(app);
+        changed(false);
+    }
+
+    private synchronized void notifyNewEpisodes(NewEpisodeNotifications.Batch batch) {
+        if (newEpisodeNotifications()) NewEpisodeNotifications.publish(app, batch);
+    }
+
     public void refresh() {
         refresh(null);
     }
@@ -651,6 +667,7 @@ public final class Store {
         }
         scans.execute(
                 () -> {
+                    NewEpisodeNotifications.Batch newEpisodes = new NewEpisodeNotifications.Batch();
                     refreshing = true;
                     error = "";
                     changed(false);
@@ -663,12 +680,17 @@ public final class Store {
                             }
                             if (source == null) continue;
                             try {
-                                loadSource(source, false);
+                                loadSource(source, false, newEpisodes);
                             } catch (Exception failure) {
                                 error = feedError(failure);
                             }
                         }
                     } finally {
+                        try {
+                            notifyNewEpisodes(newEpisodes);
+                        } catch (RuntimeException ignored) {
+                            // Notification delivery is independent of feed refresh completion.
+                        }
                         scheduled.removeAll(active);
                         refreshing = false;
                         changed(false);
@@ -702,7 +724,7 @@ public final class Store {
         scans.execute(
                 () -> {
                     try {
-                        loadSource(source, true);
+                        loadSource(source, true, null);
                     } catch (Exception failure) {
                         subscriptionAddError = feedError(failure);
                     } finally {
@@ -724,7 +746,7 @@ public final class Store {
                 : "This link didn’t return a readable podcast feed.";
     }
 
-    private void loadSource(Source source, boolean adding) throws Exception {
+    private void loadSource(Source source, boolean adding, NewEpisodeNotifications.Batch newEpisodes) throws Exception {
         Response response =
                 fetch(
                         source.url,
@@ -769,12 +791,11 @@ public final class Store {
             publishSubscriptions();
             for (Feed.Episode episode : fetched.episodes) {
                 long published = EpisodeDates.timestamp(episode.date);
-                if (shouldAutoDownload(
-                        baseline,
-                        known.contains(episode.id),
-                        autoDownload(),
-                        published,
-                        priorNewest)) download(episode);
+                boolean newRelease = isNewRelease(baseline, known.contains(episode.id), published, priorNewest);
+                if (newRelease) {
+                    if (newEpisodes != null) newEpisodes.add(sourceName(source), episode.title);
+                    if (shouldAutoDownload(baseline, known.contains(episode.id), autoDownload(), published, priorNewest)) download(episode);
+                }
                 known.add(episode.id);
                 newest = Math.max(newest, published);
             }

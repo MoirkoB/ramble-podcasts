@@ -90,6 +90,28 @@ public final class PlaybackOrderTest {
         assertNull(PlaybackOrder.adjacent(order, "hidden", true, available));
     }
 
+    @Test
+    public void cachedChronologicalIdsRebuildOnlyForNewFeedAndFilterAtSkipTime() {
+        Feed.Episode older = episode("older", "2025-01-01T00:00:00Z");
+        Feed.Episode anchor = episode("anchor", "2025-02-01T00:00:00Z");
+        Feed.Episode newer = episode("newer", "2025-03-01T00:00:00Z");
+        Feed.Episode undated = episode("undated", "");
+        Feed snapshot = new Feed("Show", "", List.of(newer, undated, older, anchor));
+        PlaybackOrder.OldestIds cache = new PlaybackOrder.OldestIds();
+        List<String> ids = cache.forFeed(snapshot);
+        assertEquals(List.of("older", "anchor", "newer", "undated"), ids);
+        assertSame(ids, cache.forFeed(snapshot));
+        assertEquals("newer", PlaybackOrder.adjacent(ids, "anchor", true, id -> true));
+        assertEquals(
+                "undated",
+                PlaybackOrder.adjacent(ids, "anchor", true, id -> !id.equals("newer")));
+        assertNull(PlaybackOrder.adjacent(ids, "anchor", true, id -> id.equals("older")));
+        assertEquals(
+                List.of("anchor", "undated"),
+                cache.forFeed(new Feed("Show", "", List.of(undated, anchor))));
+        assertTrue(cache.forFeed(null).isEmpty());
+    }
+
     private static Feed.Episode episode(String id, String date) {
         return new Feed.Episode(
                 id,

@@ -9,6 +9,7 @@ Ramble is a podcast player for Android, with a focus on simplicity, foldable pho
 - RSS subscriptions, including private feeds, and OPML import/export.
 - Unplayed episodes, oldest first, across all active podcasts or one podcast at a time. Choose which podcasts appear on your phone and in the car.
 - Streaming, offline downloads, automatic downloads and per-podcast playback speed.
+- Background feed checks and grouped notifications for new episodes.
 - Episode chapters, including JSON and YouTube comment imports.
 - Compact and dual-pane layouts for foldable screens.
 - Android Auto browsing and playback controls.
