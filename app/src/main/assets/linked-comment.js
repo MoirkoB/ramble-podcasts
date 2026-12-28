@@ -6,7 +6,7 @@
   const watch = new URL(location.href);
   const sameVideo = url => youtube(url) && url.pathname === '/watch' && url.searchParams.get('v') === videoId;
   if (!sameVideo(watch)) return choose ? {choices:[]} : null;
-  const sameTarget = url => sameVideo(url) && url.searchParams.get('lc') === commentId;
+  const sameTarget = url => !!commentId && sameVideo(url) && url.searchParams.get('lc') === commentId;
 
   const profileOf = comment => comment.querySelector(profileSelector);
   const verifiedHandle = profile => {

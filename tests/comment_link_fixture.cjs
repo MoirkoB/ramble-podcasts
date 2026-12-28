@@ -107,3 +107,15 @@ assert.equal(missing.choices, undefined, 'With no matching author there is no fa
 assert.equal(readTrusted({rows:[competing], links:[match]}).text, undefined, 'Even an exact link to another author is not used with a preference');
 assert.equal(readTrusted({url:mobileURL.replace(video, 'TESTVIDEO_B')}), null, 'Never reads another video');
 console.log('Preferred-author selection works without a show-specific preset or a permalink marker.');
+
+const watchOnly = mobileURL.split('&lc=')[0];
+function readSelectedVideo(choose, author = '', page = watchOnly) {
+    return vm.runInNewContext('(' + asset + ')(video,"",choose,author)', {
+        document: mobileDoc, window:{innerHeight:740}, location:{href:page}, URL, video, choose, author
+    });
+}
+assert.equal(readSelectedVideo(false), null, 'A selected video never guesses a timestamp comment');
+assert.equal(readSelectedVideo(true).choices.length, 2, 'The same manual chooser works after title search');
+assert.equal(readSelectedVideo(false, '@fixture').author, '@fixture', 'Verified preferred author works without a linked comment');
+assert.equal(readSelectedVideo(true, '', watchOnly.replace(video, 'TESTVIDEO_B')).choices.length, 0);
+console.log('Video-only selection is scoped to the chosen video and explicit or preferred-author selection.');

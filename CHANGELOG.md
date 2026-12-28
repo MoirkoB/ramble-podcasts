@@ -1,5 +1,10 @@
 # Changes
 
+## 1.6.0
+
+- Keep a prepared, paused player ready for quick resume, including Android Auto, without repeating foreground promotion, audio focus acquisition or unchanged speed settings. Release focus when another app takes it or the audio route disconnects, and release idle resources after three minutes.
+- Search YouTube using the current episode title in the chapter importer, choose a video and preview timestamp comments without leaving Ramble. Keep manual comment-link and text import.
+
 ## 1.5.16
 
 - Start and resume playback without waiting for Drive progress sync, including Android Auto. Keep progress sync in the background.

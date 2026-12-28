@@ -1,6 +1,7 @@
 package app.ramblepodcast.playback;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Instrumentation;
 import android.content.ComponentName;
 import android.content.Context;
@@ -12,6 +13,9 @@ import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.browse.MediaBrowser;
 import android.media.session.MediaController;
@@ -944,6 +948,37 @@ public final class PlaybackSmoke extends Instrumentation {
             await(() -> hasState(media, PlaybackState.STATE_PAUSED), 750,
                     "Pause published while cloud sync is stalled");
             runOnMainSync(() -> {});
+            check(playbackForeground(context),
+                    "A user pause keeps the already-prepared foreground service warm");
+            controls.play();
+            await(() -> hasState(media, PlaybackState.STATE_PLAYING)
+                            && Math.abs(media.getPlaybackState().getPlaybackSpeed()
+                                    - store.episodeSpeed(episode.id)) < .02f,
+                    750, "Warm resume uses the existing speed");
+            controls.pause();
+            await(() -> hasState(media, PlaybackState.STATE_PAUSED), 750,
+                    "Repeated manual pause remains immediate");
+            runOnMainSync(() -> {});
+            // A different audio client must be able to take focus while Ramble
+            // is warm-paused. Dropping that competing focus must never auto-play.
+            AudioManager audio = context.getSystemService(AudioManager.class);
+            AudioFocusRequest otherFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC).build())
+                    .setOnAudioFocusChangeListener(ignored -> {})
+                    .build();
+            try {
+                check(audio.requestAudioFocus(otherFocus) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED,
+                        "Another media client can take audio focus");
+                await(() -> !playbackForeground(context) && hasState(media, PlaybackState.STATE_PAUSED),
+                        3000, "Warm pause releases foreground on permanent audio focus loss");
+            } finally {
+                audio.abandonAudioFocusRequest(otherFocus);
+            }
+            SystemClock.sleep(300);
+            check(hasState(media, PlaybackState.STATE_PAUSED),
+                    "Returning audio focus doesn't start user-paused audio");
             // Explicit rapid Play then Pause must cancel any pending start.
             controls.play();
             controls.pause();
@@ -999,6 +1034,14 @@ public final class PlaybackSmoke extends Instrumentation {
             prefs.edit().remove("owner").commit();
             release.countDown();
         }
+    }
+
+    @SuppressWarnings("deprecation") // API still returns services belonging to our own app.
+    private static boolean playbackForeground(Context context) {
+        ActivityManager manager = context.getSystemService(ActivityManager.class);
+        return manager.getRunningServices(Integer.MAX_VALUE).stream()
+                .anyMatch(service -> Playback.class.getName().equals(service.service.getClassName())
+                        && service.foreground);
     }
 
     private static void exerciseBufferingPlayback(

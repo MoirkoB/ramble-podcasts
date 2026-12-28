@@ -8,6 +8,7 @@ import org.json.JSONObject;
 
 import java.net.URI;
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -46,11 +47,21 @@ public final class CommentChapters {
         }
 
         String url() {
-            return "https://www.youtube.com/watch?v=" + video + "&lc=" + comment;
+            return "https://www.youtube.com/watch?v=" + video
+                    + (comment.isEmpty() ? "" : "&lc=" + comment);
         }
     }
 
     static Link parseLink(String input) {
+        return parse(input, true);
+    }
+
+    /** Only a video selected in the in-app search may omit the comment ID. */
+    static Link parseVideo(String input) {
+        return parse(input, false);
+    }
+
+    private static Link parse(String input, boolean requireComment) {
         try {
             String trimmed = input.trim();
             if (trimmed.length() > 2048) return null;
@@ -68,14 +79,38 @@ public final class CommentChapters {
                 video = param(uri, "v");
             }
             String comment = param(uri, "lc");
-            return video != null
-                            && comment != null
-                            && VIDEO.matcher(video).matches()
-                            && COMMENT.matcher(comment).matches()
-                    ? new Link(video, comment)
-                    : null;
+            if (video == null || !VIDEO.matcher(video).matches()) return null;
+            if (!requireComment) return new Link(video, "");
+            return comment != null && COMMENT.matcher(comment).matches()
+                    ? new Link(video, comment) : null;
         } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
             return null;
+        }
+    }
+
+    /** Search is user-initiated, and sends only the editable episode title to YouTube. */
+    static String searchUrl(String title) {
+        String query = title.trim();
+        if (query.isEmpty()) return null;
+        if (query.length() > 512) query = query.substring(0, 512);
+        try {
+            return "https://m.youtube.com/results?search_query="
+                    + URLEncoder.encode(query, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException impossible) {
+            throw new AssertionError(impossible);
+        }
+    }
+
+    static boolean maySearchNavigate(String url) {
+        try {
+            URI uri = URI.create(url);
+            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getPort() != -1
+                    || uri.getRawUserInfo() != null) return false;
+            if ("consent.youtube.com".equalsIgnoreCase(uri.getHost())) return true;
+            return youtubeHost(uri.getHost()) && "/results".equals(uri.getPath())
+                    || parseVideo(url) != null;
+        } catch (IllegalArgumentException ignored) {
+            return false;
         }
     }
 

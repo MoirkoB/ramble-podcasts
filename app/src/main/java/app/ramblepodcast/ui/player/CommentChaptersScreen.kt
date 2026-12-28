@@ -15,13 +15,16 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +67,8 @@ internal fun CommentChaptersScreen(
     var source by rememberSaveable { mutableStateOf("") }
     var author by rememberSaveable { mutableStateOf("") }
     var targetUrl by rememberSaveable { mutableStateOf<String?>(null) }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable(episodeTitle) { mutableStateOf(episodeTitle.take(512)) }
     var showPaste by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf("") }
     var importing by remember { mutableStateOf(false) }
@@ -87,10 +92,31 @@ internal fun CommentChaptersScreen(
         }
     }
 
-    val target = targetUrl?.let(CommentChapters::parseLink)
+    fun selectAuthor(): Boolean {
+        val handle = CommentChapters.normalizeHandle(preferredAuthorInput)
+        if (handle == null) {
+            error = "Enter a YouTube @handle, or leave it blank."
+            return false
+        }
+        if (podcastKey.isNotBlank()) {
+            authorPreferences.edit {
+                if (handle.isEmpty()) remove(podcastKey)
+                else putString(podcastKey, handle)
+            }
+        }
+        activeAuthor = handle
+        error = ""
+        return true
+    }
+
+    val target = targetUrl?.let {
+        if (searching) CommentChapters.parseVideo(it) else CommentChapters.parseLink(it)
+    }
     BackHandler {
         if (!importing) {
-            if (target != null) targetUrl = null else close()
+            if (target != null) targetUrl = null
+            else if (searching) searching = false
+            else close()
         }
     }
     if (target != null) {
@@ -101,16 +127,28 @@ internal fun CommentChaptersScreen(
             back = { targetUrl = null },
             paste = {
                 targetUrl = null
+                searching = false
                 showPaste = true
             },
             converted = { text, by ->
                 targetUrl = null
+                searching = false
                 convert(text, by)
                 if (error.isNotEmpty()) {
                     pastedText = text
                     showPaste = true
                 }
             },
+        )
+        return
+    }
+    if (searching) {
+        VideoSearchBrowser(
+            query = searchQuery,
+            onQuery = { searchQuery = it },
+            modifier = modifier,
+            back = { searching = false },
+            selected = { targetUrl = it.url() },
         )
         return
     }
@@ -133,7 +171,19 @@ internal fun CommentChaptersScreen(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text("Paste a YouTube comment link with timestamps.", Modifier.padding(top = 4.dp))
+                FilledTonalButton(
+                    enabled = !importing,
+                    onClick = {
+                        if (selectAuthor()) {
+                            if (searchQuery.isBlank()) searchQuery = episodeTitle.take(512)
+                            searching = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) {
+                    Text("Search YouTube by title")
+                }
+                Text("Or paste a timestamp comment link.", Modifier.padding(top = 4.dp))
                 OutlinedTextField(
                     input,
                     {
@@ -191,24 +241,8 @@ internal fun CommentChaptersScreen(
                         enabled = input.isNotBlank() && !importing,
                         onClick = {
                             val link = CommentChapters.parseLink(input)
-                            val handle = CommentChapters.normalizeHandle(preferredAuthorInput)
-                            when {
-                                link == null ->
-                                    error = "Use a link to the comment, not just the video."
-                                handle == null ->
-                                    error = "Enter a YouTube @handle, or leave it blank."
-                                else -> {
-                                    if (podcastKey.isNotBlank()) {
-                                        authorPreferences.edit {
-                                            if (handle.isEmpty()) remove(podcastKey)
-                                            else putString(podcastKey, handle)
-                                        }
-                                    }
-                                    activeAuthor = handle
-                                    error = ""
-                                    targetUrl = link.url()
-                                }
-                            }
+                            if (link == null) error = "Use a link to the comment, not just the video."
+                            else if (selectAuthor()) targetUrl = link.url()
                         },
                     ) {
                         Text("Get chapters")
@@ -339,9 +373,166 @@ private data class CommentChoice(
     val chapters: List<Feed.Chapter>,
 )
 
-@SuppressLint(
-    "SetJavaScriptEnabled"
-) // Necessary for YouTube's public comment UI; no native JS bridge.
+@SuppressLint("SetJavaScriptEnabled")
+private fun youtubeWebView(context: android.content.Context): WebView =
+    WebView(context).apply {
+        // Public site only; no native JavaScript bridge or local file access.
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.mediaPlaybackRequiresUserGesture = true
+        settings.allowFileAccess = false
+        settings.allowContentAccess = false
+        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+    }
+
+@Composable
+private fun VideoSearchBrowser(
+    query: String,
+    onQuery: (String) -> Unit,
+    modifier: Modifier,
+    back: () -> Unit,
+    selected: (CommentChapters.Link) -> Unit,
+) {
+    val latestSelected by rememberUpdatedState(selected)
+    val focus = LocalFocusManager.current
+    var browser by remember { mutableStateOf<WebView?>(null) }
+    var candidate by remember { mutableStateOf<CommentChapters.Link?>(null) }
+    var failed by remember { mutableStateOf(false) }
+
+    fun search() {
+        val url = CommentChapters.searchUrl(query) ?: return
+        focus.clearFocus()
+        failed = false
+        candidate = null
+        browser?.loadUrl(url)
+    }
+
+    fun currentPage(view: WebView?, url: String?) {
+        candidate = url?.let(CommentChapters::parseVideo)
+        if (candidate != null) view?.evaluateJavascript(
+            "document.querySelectorAll('video').forEach(v=>{v.muted=true;v.pause()})",
+            null,
+        )
+    }
+
+    LaunchedEffect(browser, candidate?.video) {
+        val view = browser ?: return@LaunchedEffect
+        val video = candidate?.video ?: return@LaunchedEffect
+        // The mobile site's single-page navigation can create its video
+        // element after history updates. Keep that preview silent while waiting
+        // for explicit selection.
+        while (view.url?.let(CommentChapters::parseVideo)?.video == video) {
+            view.evaluateJavascript(
+                "document.querySelectorAll('video').forEach(v=>{v.muted=true;v.pause()})",
+                null,
+            )
+            delay(350)
+        }
+    }
+
+    Scaffold(
+        modifier = modifier,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { CommentToolBar("Find video", back) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                OutlinedTextField(
+                    query,
+                    { onQuery(it.take(512)) },
+                    label = { Text("Search YouTube") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { search() }),
+                )
+                TextButton(onClick = { search() }, enabled = query.isNotBlank() && browser != null) {
+                    Text("Search")
+                }
+            }
+            if (failed) {
+                Text(
+                    "YouTube didn’t load. Search again or go back to paste a link.",
+                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            candidate?.let { video ->
+                // YouTube sometimes changes the watch route inside its SPA
+                // instead of issuing a WebView navigation callback.
+                FilledTonalButton(
+                    onClick = { latestSelected(video) },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                ) { Text("Use this video") }
+            }
+            AndroidView(
+                factory = { context ->
+                    youtubeWebView(context).apply {
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest,
+                            ): Boolean {
+                                if (!request.isForMainFrame) return false
+                                val url = request.url.toString()
+                                if (!CommentChapters.maySearchNavigate(url)) return true
+                                // A deliberate tap on a search result selects its exact
+                                // validated video ID without starting the video.
+                                val video = CommentChapters.parseVideo(url)
+                                if (video != null && request.hasGesture()) {
+                                    latestSelected(video)
+                                    return true
+                                }
+                                return false
+                            }
+
+                            override fun doUpdateVisitedHistory(
+                                view: WebView?,
+                                url: String?,
+                                isReload: Boolean,
+                            ) {
+                                currentPage(view, url)
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                currentPage(view, url)
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest,
+                                error: android.webkit.WebResourceError?,
+                            ) {
+                                if (request.isForMainFrame) failed = true
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest,
+                                response: android.webkit.WebResourceResponse?,
+                            ) {
+                                if (request.isForMainFrame) failed = true
+                            }
+                        }
+                        browser = this
+                        CommentChapters.searchUrl(query)?.let(::loadUrl)
+                    }
+                },
+                onRelease = { view ->
+                    browser = null
+                    view.stopLoading()
+                    view.destroy()
+                },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
+        }
+    }
+}
+
 @Composable
 private fun CommentBrowser(
     link: CommentChapters.Link,
@@ -363,7 +554,7 @@ private fun CommentBrowser(
         }
     var browser by remember { mutableStateOf<WebView?>(null) }
     var generation by remember { mutableIntStateOf(0) }
-    var autoLooking by remember { mutableStateOf(true) }
+    var autoLooking by remember { mutableStateOf(link.comment.isNotEmpty() || preferredAuthor.isNotEmpty()) }
     var timedOut by remember { mutableStateOf(false) }
     var tooLong by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -510,13 +701,7 @@ private fun CommentBrowser(
             }
             AndroidView(
                 factory = { ctx ->
-                    WebView(ctx).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.mediaPlaybackRequiresUserGesture = true
-                        settings.allowFileAccess = false
-                        settings.allowContentAccess = false
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, false)
+                    youtubeWebView(ctx).apply {
                         webViewClient =
                             object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(

@@ -65,6 +65,42 @@ public final class CommentChaptersTest {
     }
 
     @Test
+    public void searchForTheEpisodeTitleWithoutSendingFeedCredentials() {
+        assertEquals(
+                "https://m.youtube.com/results?search_query=The+WAN+Show+%E2%80%93+A%26B+%2F+%3F",
+                CommentChapters.searchUrl("  The WAN Show – A&B / ?  "));
+        assertNull(CommentChapters.searchUrl(" "));
+        assertTrue(CommentChapters.maySearchNavigate(CommentChapters.searchUrl("Title")));
+        assertFalse(CommentChapters.mayNavigate(CommentChapters.searchUrl("Title")));
+        assertFalse(CommentChapters.maySearchNavigate("https://youtube.com.evil.test/results"));
+        assertFalse(CommentChapters.maySearchNavigate("http://www.youtube.com/results"));
+        assertFalse(CommentChapters.maySearchNavigate("https://www.youtube.com:443/results"));
+        assertFalse(CommentChapters.maySearchNavigate("https://user@www.youtube.com/results"));
+        assertFalse(CommentChapters.maySearchNavigate("https://accounts.google.com/ServiceLogin"));
+        assertTrue(CommentChapters.maySearchNavigate("https://consent.youtube.com/d"));
+    }
+
+    @Test
+    public void selectingAValidatedVideoDoesNotInventACommentId() {
+        for (String url : List.of(
+                "https://www.youtube.com/watch?v=" + VIDEO,
+                "https://m.youtube.com/watch?v=" + VIDEO + "&lc=" + COMMENT,
+                "https://youtu.be/" + VIDEO + "?si=tracking")) {
+            CommentChapters.Link selected = CommentChapters.parseVideo(url);
+            assertNotNull(url, selected);
+            assertEquals(VIDEO, selected.video);
+            assertEquals("", selected.comment);
+            assertEquals("https://www.youtube.com/watch?v=" + VIDEO, selected.url());
+            assertTrue(CommentChapters.maySearchNavigate(url));
+        }
+        assertNull(CommentChapters.parseVideo("https://www.youtube.com/watch?v=" + VIDEO + "&v=TESTVIDEO_B"));
+        assertNull(CommentChapters.parseVideo("https://www.youtube.com/shorts/" + VIDEO));
+        assertNull(CommentChapters.parseVideo("https://www.youtube.com.evil.test/watch?v=" + VIDEO));
+        assertNull(CommentChapters.parseVideo("http://www.youtube.com/watch?v=" + VIDEO));
+        assertNull(CommentChapters.parseLink("https://www.youtube.com/watch?v=" + VIDEO));
+    }
+
+    @Test
     public void decodesChapterAndSubtopicFormatsWithoutLosingTitles() {
         String comment =
                 "Header\n[0:00] Chapters.\r\n"

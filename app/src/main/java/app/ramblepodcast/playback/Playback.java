@@ -70,6 +70,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     private static final String RECENT = "browse:recent";
     private static final String CHANNEL = "podcast-playback";
     private static final int NOTIFICATION = 11;
+    private static final long PAUSE_IDLE_MS = 3 * 60_000L;
     private static final String TOGGLE = "app.singleshow.podcast.PLAY_PAUSE";
     public static final String DISMISS_MINI_ACTION = "app.singleshow.podcast.DISMISS_MINI_PLAYER";
     private static final String STOP = "app.singleshow.podcast.STOP_PLAYBACK";
@@ -149,6 +150,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     private String stateError;
     private float preferredSpeed = PodcastSpeed.DEFAULT;
     private float actualSpeed = 1f;
+    private float configuredSpeed = 1f;
 
     private final Runnable tick =
             new Runnable() {
@@ -162,8 +164,11 @@ public final class Playback extends MediaBrowserServiceCompat {
     private final Runnable idle =
             () -> {
                 if (state == PlaybackState.STATE_PLAYING || wanted) return;
+                abandonFocus();
                 releasePlayer();
-                notifications.cancel(NOTIFICATION);
+                if (state == PlaybackState.STATE_BUFFERING)
+                    publish(PlaybackState.STATE_PAUSED, null);
+                leaveForeground(false);
                 startStop(false);
             };
     private final BroadcastReceiver storeChanges =
@@ -202,7 +207,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                 @Override
                 public void onReceive(Context context, Intent intent) {
                     if (AudioManager.ACTION_AUDIO_BECOMING_NOISY.equals(intent.getAction()))
-                        pause(false);
+                        pause(false, false);
                 }
             };
 
@@ -456,7 +461,7 @@ public final class Playback extends MediaBrowserServiceCompat {
 
         @Override
         public void onPause() {
-            pause(false);
+            pause(false, true);
         }
 
         @Override
@@ -556,6 +561,10 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void applySpeed() {
+        // MediaPlayer resumes at its last nonzero speed. Reconfiguring the
+        // decoder on every Play adds synchronous native IPC to a warm resume.
+        if (configuredSpeed == preferredSpeed) return;
+        configuredSpeed = preferredSpeed;
         try {
             player.setPlaybackParams(
                     player.getPlaybackParams()
@@ -807,6 +816,9 @@ public final class Playback extends MediaBrowserServiceCompat {
         session.setActive(true);
         publishMetadata();
         wanted = play;
+        // A prepare-only selection can replace a warm paused item. Keep
+        // its idle expiry armed even if the new player never finishes loading.
+        if (!play && started) scheduleIdle();
         publish(PlaybackState.STATE_BUFFERING, null);
         if (play && !ensureForeground()) {
             fail("Open the app on your phone to start playback.");
@@ -906,8 +918,10 @@ public final class Playback extends MediaBrowserServiceCompat {
     private void startPlayer() {
         if (player == null || !ready || !wanted || !hasFocus || seeking) return;
         try {
-            player.start();
-            playerRunning = true;
+            if (!playerRunning) {
+                player.start();
+                playerRunning = true;
+            }
             applySpeed();
             publish(PlaybackState.STATE_PLAYING, null);
             maybeDownloadPlayingEpisode();
@@ -932,13 +946,13 @@ public final class Playback extends MediaBrowserServiceCompat {
                 || event == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK) {
             boolean resume = wanted || resumeAfterFocusLoss;
             hasFocus = false;
-            pause(resume);
+            pause(resume, false);
         } else if (event == AudioManager.AUDIOFOCUS_LOSS) {
-            pause(false);
+            pause(false, false);
         }
     }
 
-    private void pause(boolean transientLoss) {
+    private void pause(boolean transientLoss, boolean userInitiated) {
         boolean wasPlaying = playerRunning;
         wanted = false;
         resumeAfterFocusLoss = transientLoss;
@@ -950,9 +964,15 @@ public final class Playback extends MediaBrowserServiceCompat {
             }
         }
         playerRunning = false;
-        // The player has paused. Update Android Auto immediately; persistence and sync follow.
+        // Keep a prepared, focused player in its existing foreground session
+        // for the same bounded idle window in which we already retained it.
+        // Quick resumes need neither foreground promotion nor a new focus
+        // request through the car. Other audio apps can still take focus.
+        boolean warmPause = userInitiated && player != null && ready && !ended
+                && inForeground && focusRequested && hasFocus;
+        // Audio has paused. Publish before persistence and cloud sync.
         if (current != null) publish(PlaybackState.STATE_PAUSED, null);
-        if (!transientLoss) abandonFocus();
+        if (!transientLoss && !warmPause) abandonFocus();
         savePosition();
         if (wasPlaying && current != null) listeningSync.record(store, current.id);
         if (!transientLoss) store.protectSyncPosition(null);
@@ -960,7 +980,8 @@ public final class Playback extends MediaBrowserServiceCompat {
             notifyChildrenChanged(RECENT);
             notifyChildrenChanged(EPISODES);
         }
-        if (!transientLoss) leaveForeground(true);
+        if (warmPause) scheduleIdle();
+        else if (!transientLoss) leaveForeground(true);
     }
 
     private void abandonFocus() {
@@ -1120,6 +1141,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         playerRunning = false;
         streamingSource = false;
         actualSpeed = 1f;
+        configuredSpeed = 1f;
         seeking = false;
         requestedSeek = -1;
         queuedSeek = -1;
@@ -1325,8 +1347,13 @@ public final class Playback extends MediaBrowserServiceCompat {
             inForeground = false;
         }
         if (!retainNotification) notifications.cancel(NOTIFICATION);
+        if (retainNotification) scheduleIdle();
+        else handler.removeCallbacks(idle);
+    }
+
+    private void scheduleIdle() {
         handler.removeCallbacks(idle);
-        if (retainNotification && started) handler.postDelayed(idle, 3 * 60_000L);
+        if (started) handler.postDelayed(idle, PAUSE_IDLE_MS);
     }
 
     private PendingIntent action(String action) {
@@ -1390,7 +1417,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         String action = intent.getAction();
         if (TOGGLE.equals(action)) {
-            if (wanted || state == PlaybackState.STATE_PLAYING) pause(false);
+            if (wanted || state == PlaybackState.STATE_PLAYING) pause(false, true);
             else playResume(playbackSurface());
         } else if (BACK.equals(action)) {
             seek(position() - 15_000L);
