@@ -8,6 +8,16 @@ import org.junit.Test;
 
 public final class ListeningProgressTest {
     @Test
+    public void wholeBookPercentageIsClampedAndDoesNotRoundUpToCompletion() {
+        assertEquals(37, ListeningProgress.percentage(37_500, 100_000, false));
+        assertEquals(99, ListeningProgress.percentage(99_999, 100_000, false));
+        assertEquals(100, ListeningProgress.percentage(100_001, 100_000, false));
+        assertEquals(100, ListeningProgress.percentage(0, 0, true));
+        assertEquals(0, ListeningProgress.percentage(-1, 100_000, false));
+        assertEquals(-1, ListeningProgress.percentage(123, 0, false));
+    }
+
+    @Test
     public void inProgressRequiresAStartedUnfinishedEpisode() {
         assertFalse(ListeningProgress.inProgress(0, false));
         assertFalse(ListeningProgress.inProgress(-1, false));

@@ -1,5 +1,12 @@
 # Changes
 
+## 1.7.4
+
+- Audiobooks always display current-chapter progress when chapter information is available. Remove the Appearance switch; podcasts keep full-episode progress, and book-wide listening progress still syncs.
+- Fresh launches open the library, with playback and manual player expansion unchanged. Remove the automatic player launch setting and the now-empty Appearance section.
+- When Remove finished episodes is enabled, periodically remove completed local downloads, including completion synchronized from another device. Protect currently opened audio and preserve listening history.
+- Display whole-book listening percentages on audiobook library rows.
+
 ## 1.7.3
 
 - An invalid Audiobookshelf resume range now clears the validator so the next attempt can download from the start. Mixed-case text, JSON and ZIP responses are rejected.

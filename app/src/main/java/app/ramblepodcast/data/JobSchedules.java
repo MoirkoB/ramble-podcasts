@@ -17,7 +17,9 @@ public final class JobSchedules {
 
     public static void restore(Context context) {
         // Initializing the catalog also restores pending download placements and redirects.
-        Store.get(context);
+        Store store = Store.get(context);
+        FinishedCleanupJob.configure(context, store);
+        store.requestFinishedDownloadCleanup();
         ScanJob.configure(context);
         ListeningSyncJob.configure(context);
         AutomaticBackup backup = new AutomaticBackup(context);

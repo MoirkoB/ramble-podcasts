@@ -105,23 +105,6 @@ internal fun LibraryScreen(
         openPlayerId = if (open) expansion.episodeId else null
         scope.launch { expansion.settle(open) }
     }
-    LaunchedEffect(player.startupPlayerId) {
-        val id = player.consumeStartupPlayerId() ?: return@LaunchedEffect
-        if (
-            selecting ||
-                backupOpen ||
-                podcastsOpen ||
-                commentConverterEpisodeId != null ||
-                downloadManagerOpen ||
-                editFeed ||
-                !player.shouldOpenPlayerOnEntry(id) ||
-                expansion.episodeId == id
-        )
-            return@LaunchedEffect
-        settings = false
-        expansion.begin(id)
-        settlePlayer(true)
-    }
     fun exitSelection() {
         selecting = false
         selection = emptySet()
@@ -138,7 +121,6 @@ internal fun LibraryScreen(
     }
     LaunchedEffect(notificationOpenRequest) {
         if (notificationOpenRequest == 0) return@LaunchedEffect
-        player.consumeStartupPlayerId()
         settings = false
         podcastsOpen = false
         backupOpen = false

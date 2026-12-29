@@ -56,6 +56,8 @@ public final class BackupCodecTest {
         String json = new String(encoded, StandardCharsets.UTF_8);
         assertFalse(json.contains("content://"));
         assertFalse(json.contains("download:rss"));
+        assertFalse(json.contains("audiobookChapterProgress"));
+        assertFalse(json.contains("openPlayerOnLaunch"));
         BackupCodec.Document decoded = BackupCodec.read(new ByteArrayInputStream(encoded));
         assertEquals(2, decoded.feeds.size());
         assertTrue(decoded.feeds.get(0).legacy);
@@ -69,10 +71,23 @@ public final class BackupCodecTest {
         assertEquals("Show Α", decoded.feeds.get(0).title);
         assertEquals("My show", decoded.feeds.get(0).alias);
         assertEquals(original.feeds.get(0).url, decoded.feeds.get(0).url);
-        assertEquals(Boolean.TRUE, decoded.library.get("audiobookChapterProgress"));
+        assertFalse(decoded.library.containsKey("audiobookChapterProgress"));
         assertEquals(original.library, decoded.library);
         assertEquals(0, new org.json.JSONObject(json).getJSONObject("episodeList").length());
         assertEquals(1.15f, (Float) decoded.player.get("speed"), 0f);
+    }
+
+    @Test
+    public void removedPlayerPreferencesAreIgnoredOnRestore() throws Exception {
+        Map<String, Object> oldSettings = new HashMap<>();
+        oldSettings.put("audiobookChapterProgress", false);
+        oldSettings.put("openPlayerOnLaunch", true);
+        byte[] backup = BackupCodec.write(new BackupCodec.Document(
+                Collections.emptyList(), oldSettings, Collections.emptyMap()));
+        BackupCodec.Document decoded = BackupCodec.read(new ByteArrayInputStream(backup));
+        assertFalse(decoded.library.containsKey("audiobookChapterProgress"));
+        assertFalse(decoded.library.containsKey("openPlayerOnLaunch"));
+        assertTrue(decoded.library.isEmpty());
     }
 
     @Test

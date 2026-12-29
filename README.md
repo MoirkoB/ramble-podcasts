@@ -11,7 +11,7 @@ Ramble is a podcast and audiobook player for Android, with a focus on simplicity
 - Unplayed episodes, oldest first, across all active podcasts or one podcast at a time. Choose which podcasts appear on your phone and in the car.
 - Streaming, offline downloads, automatic downloads and per-podcast playback speed.
 - Background feed checks and grouped notifications for new episodes.
-- Episode chapters, including JSON and YouTube comment imports, and optional chapter-relative audiobook progress.
+- Episode chapters, including JSON and YouTube comment imports, and chapter-relative audiobook progress. Audiobook library rows show whole-book percentages.
 - Compact and dual-pane layouts for foldable screens.
 - Android Auto browsing and playback controls.
 - Local backups and optional listening-progress sync through Google Drive.
@@ -24,7 +24,7 @@ Ramble requires Android 9 or later. No account is required for RSS playback. Aud
 2. Enter your Audiobookshelf server address and sign in with your account or API key. Choose HTTPS or HTTP for a private LAN/Tailscale server.
 3. Select the Audiobookshelf subscription to browse unfinished books, sorted shortest first.
 
-Listening progress syncs with your Audiobookshelf account across clients. You can stream or download books (including multi-file audiobooks and their chapters) for offline playback. Downloads respect the Wi-Fi-only setting. Under Appearance, enable audiobook chapter progress to show the current chapter instead of the full book.
+Listening progress syncs with your Audiobookshelf account across clients. You can stream or download books (including multi-file audiobooks and their chapters) for offline playback. Downloads respect the Wi-Fi-only setting. With Remove finished episodes enabled, Ramble also periodically cleans up finished local downloads, including progress synced from another device. The audiobook player shows progress for the current chapter, while podcast progress remains episode-wide.
 
 ## Build
 

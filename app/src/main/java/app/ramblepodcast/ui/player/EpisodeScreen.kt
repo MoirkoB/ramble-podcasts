@@ -114,9 +114,8 @@ internal fun EpisodeScreen(
                 else -1
             }
         }
-    val chapterProgress = remember(revision, ep.id) { store.audiobookChapterProgress() }
     val liveRange = ChapterTimeline.seekRange(
-        chapterState.chapters, position, duration, Store.isAudiobook(ep.id), chapterProgress,
+        chapterState.chapters, position, duration, Store.isAudiobook(ep.id),
     )
     // Keep the range fixed while scrubbing, even if playback crosses a chapter boundary.
     val seekRange = dragRange ?: liveRange

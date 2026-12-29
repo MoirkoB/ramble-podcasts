@@ -7,6 +7,14 @@ public final class ListeningProgress {
         return position > 0 && !finished;
     }
 
+    /** Whole-item percentage, or -1 if duration is not known. */
+    public static int percentage(long position, long duration, boolean finished) {
+        if (finished) return 100;
+        if (duration <= 0) return -1;
+        if (position >= duration) return 100;
+        return Math.min(99, (int) (Math.max(0, position) * 100.0 / duration));
+    }
+
     /** Wall-clock time left at the current speed. Media positions and duration stay unscaled. */
     public static long remainingAtSpeed(long duration, long mediaPosition, float speed) {
         long remaining = Math.max(0, Math.max(0, duration) - Math.max(0, mediaPosition));

@@ -199,7 +199,7 @@ class MainActivity : ComponentActivity() {
         chapterPicker.pendingEpisodeId = savedInstanceState?.getString("chapterPickerEpisodeId")
         chapterImportRevision = store.chapterImportGeneration()
 
-        player = PhonePlayback(this, store, restored = savedInstanceState != null || notificationOpenRequest > 0)
+        player = PhonePlayback(this)
         setContent {
             var podcastKey by rememberSaveable { mutableStateOf<String?>(null) }
             val subscriptions = remember(revision) { store.subscriptions() }

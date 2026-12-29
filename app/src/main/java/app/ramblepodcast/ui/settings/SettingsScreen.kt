@@ -184,19 +184,6 @@ internal fun SettingsScreen(
                 store::setAutoDelete,
             )
             Setting("Wi-Fi only", remember(revision) { store.wifiOnly() }, store::setWifiOnly)
-            Section("Appearance")
-            Setting(
-                "Open player on launch",
-                remember(revision) { store.openPlayerOnLaunch() },
-                store::setOpenPlayerOnLaunch,
-                description = "Fresh launches only, including paused episodes",
-            )
-            Setting(
-                "Audiobook chapter progress",
-                remember(revision) { store.audiobookChapterProgress() },
-                store::setAudiobookChapterProgress,
-                description = "Show progress for the current chapter instead of the full book",
-            )
             Section("Data")
             ListItem(
                 headlineContent = { Text("Backup and import") },

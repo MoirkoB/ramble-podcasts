@@ -42,8 +42,6 @@ public final class BackupCodec {
                                     "wifi",
                                     "autoDelete",
                                     "swapUnfoldedPlayer",
-                                    "openPlayerOnLaunch",
-                                    "audiobookChapterProgress",
                                     "newEpisodeNotifications")));
 
     public static final class FeedRecord {

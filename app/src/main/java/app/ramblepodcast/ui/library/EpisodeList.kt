@@ -8,6 +8,7 @@ package app.ramblepodcast.ui.library
 import app.ramblepodcast.R
 import app.ramblepodcast.data.Feed
 import app.ramblepodcast.data.Store
+import app.ramblepodcast.playback.ListeningProgress
 import app.ramblepodcast.ui.common.Art
 import app.ramblepodcast.ui.player.clock
 
@@ -273,7 +274,7 @@ private fun EpisodeRow(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                    EpisodeMeta(store, ep, status, played, progress, duration)
+                    EpisodeMeta(store, ep, status, played, progress, duration, showBookProgress = true)
                 }
                 if (selecting) Checkbox(checked = selected, onCheckedChange = { open() })
             }
@@ -295,12 +296,17 @@ internal fun EpisodeMeta(
     progress: Long,
     length: Long,
     showStatus: Boolean = true,
+    showBookProgress: Boolean = false,
 ) {
     val context = LocalContext.current
     val bytes =
         if (status == Store.DOWNLOADED) store.localBytes(ep.id).takeIf { it >= 0 } ?: ep.lengthBytes
         else ep.lengthBytes
     val labels = buildList {
+        if (showBookProgress && Store.isAudiobook(ep.id)) {
+            val percent = ListeningProgress.percentage(progress, length, played)
+            if (percent >= 0) add("$percent%")
+        }
         if (length > 0)
             add(
                 if (progress > 0 && !played) "${clock(progress)} / ${clock(length)}"

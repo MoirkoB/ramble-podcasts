@@ -80,6 +80,8 @@ public final class Store {
     public static final String CATALOG_CHANGED = "catalog";
     public static final String CHAPTER_IMPORT_CHANGED = "chapterImportChanged";
     private final ExecutorService scans = Executors.newSingleThreadExecutor();
+    private final java.util.concurrent.atomic.AtomicBoolean finishedCleanupQueued =
+            new java.util.concurrent.atomic.AtomicBoolean();
     private final Set<String> scheduled = ConcurrentHashMap.newKeySet();
     private final LinkedHashMap<String, Source> sources = new LinkedHashMap<>();
     private final Map<String, Feed> catalogs = new HashMap<>();
@@ -576,6 +578,8 @@ public final class Store {
             publishSubscriptions();
         }
         ScanJob.configure(app);
+        FinishedCleanupJob.configure(app, this);
+        requestFinishedDownloadCleanup();
         changed(true);
         refresh();
         return backup.feeds.size();
@@ -654,25 +658,11 @@ public final class Store {
     }
 
     public void setAutoDelete(boolean b) {
-        preferences.edit().putBoolean("autoDelete", b).apply();
-        changed(false);
-    }
-
-    public boolean audiobookChapterProgress() {
-        return preferences.getBoolean("audiobookChapterProgress", false);
-    }
-
-    public void setAudiobookChapterProgress(boolean enabled) {
-        preferences.edit().putBoolean("audiobookChapterProgress", enabled).apply();
-        changed(false);
-    }
-
-    public boolean openPlayerOnLaunch() {
-        return preferences.getBoolean("openPlayerOnLaunch", false);
-    }
-
-    public void setOpenPlayerOnLaunch(boolean enabled) {
-        preferences.edit().putBoolean("openPlayerOnLaunch", enabled).apply();
+        synchronized (this) {
+            preferences.edit().putBoolean("autoDelete", b).apply();
+        }
+        FinishedCleanupJob.configure(app, this);
+        if (b) requestFinishedDownloadCleanup();
         changed(false);
     }
 
@@ -933,6 +923,7 @@ public final class Store {
         if (serverUpdate > 0 && serverUpdate < previouslySeen) return false;
         long pos = Math.min(ep.durationMs, AbsClient.millis(remote.optDouble("currentTime", 0)));
         boolean played = remote.optBoolean("isFinished", false);
+        boolean newlyFinished = played && !listened(ep.id);
         boolean changed = position(ep.id) != pos || listened(ep.id) != played;
         // A poll of a large library usually changes one or zero titles. Avoid writing thousands
         // of empty progress rows (and serializing the preferences file for every book).
@@ -943,6 +934,7 @@ public final class Store {
                 .putLong("duration:" + ep.id, ep.durationMs).putBoolean("played:" + ep.id, played)
                 .putLong("abs-seen:" + ep.id, remote.optLong("lastUpdate", 0)).apply();
         if (changed) syncedRevisions.put(ep.id, ++syncedRevision);
+        if (newlyFinished) requestFinishedDownloadCleanup();
         return changed;
     }
 
@@ -1300,6 +1292,17 @@ public final class Store {
 
     private static final String SYNC_OWN = "sync-own:", SYNC_SEEN = "sync-seen:";
     private String syncProtectedId;
+    // Keep an opened or preparing local bundle intact, including paused and multi-track playback.
+    private String downloadProtectedId;
+
+    public synchronized void protectDownload(String id) {
+        String previous = downloadProtectedId;
+        downloadProtectedId = id;
+        if (previous != null && !previous.equals(id) && listened(previous)) {
+            requestFinishedDownloadCleanup();
+        }
+    }
+
     private final Map<String, Long> syncedRevisions = new HashMap<>();
     private long syncedRevision;
 
@@ -1401,7 +1404,7 @@ public final class Store {
     public synchronized void mergeSyncProgress(
             Map<String, ProgressSyncState.Entry> entries, String device) {
         SharedPreferences.Editor edit = preferences.edit();
-        boolean updated = false, seen = false;
+        boolean updated = false, seen = false, newlyFinished = false;
         for (Feed.Episode episode : byId.values()) {
             if (episode.id.equals(syncProtectedId)) continue;
             String key = syncKey(episode);
@@ -1413,6 +1416,7 @@ public final class Store {
             edit.putString(SYNC_SEEN + key, syncEntry(incoming));
             seen = true;
             if (device.equals(incoming.device)) continue;
+            if (incoming.played && !listened(episode.id)) newlyFinished = true;
             edit.putLong("pos:" + episode.id, incoming.position)
                     .putBoolean("played:" + episode.id, incoming.played);
             if (incoming.duration > 0) edit.putLong("duration:" + episode.id, incoming.duration);
@@ -1421,6 +1425,7 @@ public final class Store {
         }
         if (seen) edit.apply();
         if (updated) changed(true);
+        if (newlyFinished) requestFinishedDownloadCleanup();
     }
 
     public long position(String id) {
@@ -1525,6 +1530,43 @@ public final class Store {
 
     public boolean download(Feed.Episode episode) {
         return isAudiobook(episode.id) ? absDownloads.enqueue(episode, episodeSubscriptionKey(episode.id)) : episodeDownloads.download(episode);
+    }
+
+    synchronized boolean canCleanFinishedDownload(String id) {
+        return FinishedDownloads.eligible(autoDelete(), listened(id), id,
+                syncProtectedId, downloadProtectedId);
+    }
+
+    public void requestFinishedDownloadCleanup() {
+        if (!autoDelete() || !finishedCleanupQueued.compareAndSet(false, true)) return;
+        cleanupFinishedDownloads(() -> true, () -> finishedCleanupQueued.set(false));
+    }
+
+    void cleanupFinishedDownloads(BooleanSupplier active, Runnable done) {
+        scans.execute(() -> {
+            try {
+                if (!active.getAsBoolean() || !autoDelete()) return;
+                Map<String, Integer> downloads = downloadStates();
+                for (String id : downloads.keySet()) {
+                    if (!active.getAsBoolean() || !autoDelete()) return;
+                    if (downloads.get(id) != DOWNLOADED) continue;
+                    try {
+                        synchronized (this) {
+                            if (!active.getAsBoolean() || !canCleanFinishedDownload(id)
+                                    || downloadState(id) != DOWNLOADED) continue;
+                            if (isAudiobook(id)) absDownloads.remove(id);
+                            else episodeDownloads.removeFinishedDownload(id);
+                        }
+                    } catch (RuntimeException failure) {
+                        android.util.Log.w("RambleCleanup", "Could not remove a finished download");
+                    }
+                }
+            } catch (RuntimeException failure) {
+                android.util.Log.w("RambleCleanup", "Could not list downloads for cleanup");
+            } finally {
+                done.run();
+            }
+        });
     }
 
     public void removeDownload(String id) {

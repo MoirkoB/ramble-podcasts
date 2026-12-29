@@ -171,6 +171,9 @@ public final class Playback extends MediaBrowserServiceCompat {
                 if (state == PlaybackState.STATE_PLAYING || wanted) return;
                 abandonFocus();
                 releasePlayer();
+                book = null;
+                trackOffset = 0;
+                store.protectDownload(null);
                 if (state == PlaybackState.STATE_BUFFERING)
                     publish(PlaybackState.STATE_PAUSED, null);
                 leaveForeground(false);
@@ -190,6 +193,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                             if (Store.isAudiobook(current.id) && !wanted && !playerRunning
                                     && state != PlaybackState.STATE_BUFFERING && remotePositionChanged(current)) {
                                 releasePlayer();
+                                store.protectDownload(null);
                                 book = null;
                                 trackOffset = 0;
                                 positionMs = store.position(current.id);
@@ -818,6 +822,7 @@ public final class Playback extends MediaBrowserServiceCompat {
             finishedPlaybackDownload = new java.util.concurrent.atomic.AtomicBoolean();
         }
         releasePlayer();
+        store.protectDownload(episode.id);
         book = null;
         trackOffset = 0;
         handler.removeCallbacks(idle);
@@ -1186,6 +1191,9 @@ public final class Playback extends MediaBrowserServiceCompat {
         wanted = false;
         abandonFocus();
         releasePlayer();
+        book = null;
+        trackOffset = 0;
+        store.protectDownload(null);
         publish(PlaybackState.STATE_PAUSED, null);
         leaveForeground(true);
         refreshBrowse();
@@ -1198,6 +1206,9 @@ public final class Playback extends MediaBrowserServiceCompat {
         wanted = false;
         abandonFocus();
         releasePlayer();
+        book = null;
+        trackOffset = 0;
+        store.protectDownload(null);
         publish(current == null ? PlaybackState.STATE_NONE : PlaybackState.STATE_STOPPED, null);
         leaveForeground(false);
         startStop(false);
@@ -1210,6 +1221,9 @@ public final class Playback extends MediaBrowserServiceCompat {
         wanted = false;
         abandonFocus();
         releasePlayer();
+        book = null;
+        trackOffset = 0;
+        store.protectDownload(null);
         publish(PlaybackState.STATE_ERROR, friendly);
         leaveForeground(false);
         startStop(false);
@@ -1530,6 +1544,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         wanted = false;
         abandonFocus();
         releasePlayer();
+        store.protectDownload(null);
         handler.removeCallbacksAndMessages(null);
         unregisterReceiver(storeChanges);
         unregisterReceiver(routeChanges);

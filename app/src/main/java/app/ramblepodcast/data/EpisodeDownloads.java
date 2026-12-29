@@ -352,6 +352,8 @@ final class EpisodeDownloads {
         // Snapshot these values together so a completed stage is not removed before its URI is
         // read.
         synchronized (store) {
+            // A document queued for deletion must not be handed to a newly opened player.
+            if (deletingDocuments.contains(id)) return null;
             String document = preferences.getString(FILE_KEY + id, "");
             if (!document.isEmpty()
                     && treePermissions(preferences.getString(TREE_KEY + id, ""), false)) {
@@ -516,12 +518,27 @@ final class EpisodeDownloads {
     }
 
     void removeDownload(String id) {
+        removeDownload(id, false);
+    }
+
+    void removeFinishedDownload(String id) {
+        removeDownload(id, true);
+    }
+
+    private void removeDownload(String id, boolean onlyFinished) {
         synchronized (store) {
+            if (onlyFinished && !store.canCleanFinishedDownload(id)) return;
             String document = preferences.getString(FILE_KEY + id, "");
             if (!document.isEmpty()) {
                 if (!deletingDocuments.add(id)) return;
                 documentDeletes.execute(
                         () -> {
+                            synchronized (store) {
+                                if (onlyFinished && !store.canCleanFinishedDownload(id)) {
+                                    deletingDocuments.remove(id);
+                                    return;
+                                }
+                            }
                             boolean removed = deleteDocument(document);
                             synchronized (store) {
                                 deletingDocuments.remove(id);

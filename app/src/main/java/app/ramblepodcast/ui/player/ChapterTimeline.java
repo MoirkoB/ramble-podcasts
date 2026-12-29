@@ -58,11 +58,11 @@ public final class ChapterTimeline {
         }
     }
 
-    /** Fall back to the full book until a valid chapter and duration are available. */
+    /** Audiobooks use the current chapter when known; podcasts use the full episode. */
     static SeekRange seekRange(List<Feed.Chapter> chapters, long positionMs, long durationMs,
-            boolean audiobook, boolean chapterProgress) {
+            boolean audiobook) {
         long end = Math.max(0, durationMs);
-        if (!audiobook || !chapterProgress || end == 0 || positionMs < 0)
+        if (!audiobook || end == 0 || positionMs < 0)
             return new SeekRange(0, end, -1);
         // At the end of playback retain the last real chapter, not an end sentinel.
         int index = currentIndex(chapters, Math.min(positionMs, end - 1));
