@@ -36,7 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun Welcome(store: Store, modifier: Modifier, busy: Boolean, add: () -> Unit) {
+internal fun Welcome(store: Store, modifier: Modifier, busy: Boolean, addAbs: () -> Unit, add: () -> Unit) {
     val operation = rememberBackupOperation()
     val imports = rememberSubscriptionImport(store, operation)
     val enabled = !busy && operation.progress == null
@@ -58,6 +58,7 @@ internal fun Welcome(store: Store, modifier: Modifier, busy: Boolean, add: () ->
                 fontWeight = FontWeight.SemiBold,
             )
             Button(onClick = add, enabled = enabled) { Text("Add RSS feed") }
+            OutlinedButton(onClick = addAbs, enabled = enabled) { Text("Add ABS") }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
             ) {
@@ -151,9 +152,9 @@ internal fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         item {
-            Section("Podcasts")
+            Section("Subscriptions")
             ListItem(
-                headlineContent = { Text("Manage podcasts") },
+                headlineContent = { Text("Manage Subscriptions") },
                 modifier = Modifier.clickable(role = Role.Button, onClick = onPodcasts),
             )
             ListItem(
@@ -169,7 +170,7 @@ internal fun SettingsScreen(
         item {
             Section("Downloads")
             ListItem(
-                headlineContent = { Text("Download manager") },
+                headlineContent = { Text("Manage Downloads") },
                 modifier = Modifier.clickable(role = Role.Button, onClick = onDownloads),
             )
             Setting(
@@ -189,6 +190,12 @@ internal fun SettingsScreen(
                 remember(revision) { store.openPlayerOnLaunch() },
                 store::setOpenPlayerOnLaunch,
                 description = "Fresh launches only, including paused episodes",
+            )
+            Setting(
+                "Audiobook chapter progress",
+                remember(revision) { store.audiobookChapterProgress() },
+                store::setAudiobookChapterProgress,
+                description = "Show progress for the current chapter instead of the full book",
             )
             Section("Data")
             ListItem(

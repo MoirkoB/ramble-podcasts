@@ -6,13 +6,14 @@ plugins {
 android {
     namespace = "app.ramblepodcast"
     compileSdk = 36
+    buildToolsVersion = "36.1.0"
     defaultConfig {
         applicationId = "app.ramblepodcast"
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "app.ramblepodcast.playback.PlaybackSmoke"
-        versionCode = 49
-        versionName = "1.6.0"
+        versionCode = 53
+        versionName = "1.7.3"
     }
     buildTypes {
         release {

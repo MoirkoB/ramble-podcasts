@@ -33,7 +33,12 @@ public final class ArtworkCache {
         if (url.isEmpty()) return null;
         String fetchUrl = PodcastHttp.preferHttps(url);
         if (!isSafe(fetchUrl)) return null;
-        String id = hash(fetchUrl);
+        return artFile(fetchUrl, () -> fetch(fetchUrl, IMAGE_LIMIT, "image/*").bytes);
+    }
+
+    /** Authenticated sources supply their own bounded, origin-scoped fetch. */
+    public File artFile(String cacheKey, java.util.concurrent.Callable<byte[]> fetchBytes) {
+        String id = hash(cacheKey);
         long now = android.os.SystemClock.elapsedRealtime();
         synchronized (artLocks[(id.hashCode() & Integer.MAX_VALUE) % artLocks.length]) {
             File result = new File(directory, id + ".jpg");
@@ -46,7 +51,7 @@ public final class ArtworkCache {
             if (artFailures.size() > 128)
                 artFailures.entrySet().removeIf(entry -> now - entry.getValue() >= RETRY_DELAY_MS);
             if (artFailures.size() > 256) artFailures.clear();
-            File file = loadArtwork(fetchUrl, result);
+            File file = loadArtwork(fetchBytes, result);
             if (file == null) artFailures.put(id, now);
             else artFailures.remove(id);
             return file;
@@ -65,10 +70,14 @@ public final class ArtworkCache {
         }
     }
 
-    private File loadArtwork(String url, File result) {
+    public Bitmap openArtworkPreview(java.util.concurrent.Callable<byte[]> fetchBytes) {
+        try { return ArtworkBitmaps.decodePreview(fetchBytes.call()); }
+        catch (Exception ignored) { return null; }
+    }
+
+    private File loadArtwork(java.util.concurrent.Callable<byte[]> fetchBytes, File result) {
         try {
-            Response resp = fetch(url, IMAGE_LIMIT, "image/*");
-            Bitmap bitmap = ArtworkBitmaps.decodeThumbnail(resp.bytes);
+            Bitmap bitmap = ArtworkBitmaps.decodeThumbnail(fetchBytes.call());
             if (bitmap == null) return null;
             File tmp = null;
             try {

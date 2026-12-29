@@ -79,14 +79,17 @@ internal fun DownloadManagerScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SettingsBackButton(onClick = onClose)
-                Text("Download manager", style = MaterialTheme.typography.titleLarge)
+                Text("Manage Downloads", style = MaterialTheme.typography.titleLarge)
             }
         }
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             ListItem(
                 headlineContent = { Text("Download location") },
-                supportingContent = { Text(remember(revision) { store.downloadFolderLabel() }) },
+                supportingContent = {
+                    val location = remember(revision) { store.downloadFolderLabel() }
+                    Text(if (location == "App storage") location else "$location · Audiobooks use app storage")
+                },
                 trailingContent = {
                     TextButton(onClick = { choosingStorage = true }) { Text("Change") }
                 },
@@ -116,7 +119,7 @@ internal fun DownloadManagerScreen(
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text("No downloads", style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Episodes saved for offline listening appear here.",
+                                    "Episodes and audiobooks saved for offline listening appear here.",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -137,7 +140,7 @@ internal fun DownloadManagerScreen(
                     contentPadding = PaddingValues(start = 20.dp, end = 12.dp, bottom = 24.dp),
                 ) {
                     item {
-                        val count = if (snapshot.size == 1) "1 episode" else "${snapshot.size} episodes"
+                        val count = if (snapshot.size == 1) "1 download" else "${snapshot.size} downloads"
                         val totalLabel = Formatter.formatFileSize(context, total)
                         val summary =
                             when {

@@ -47,6 +47,7 @@ import app.ramblepodcast.artwork.ArtworkBitmaps;
 import app.ramblepodcast.artwork.ArtworkProvider;
 import app.ramblepodcast.data.Feed;
 import app.ramblepodcast.data.Store;
+import app.ramblepodcast.data.abs.AbsClient;
 import app.ramblepodcast.data.SubscriptionVisibility.Surface;
 import app.ramblepodcast.data.sync.ListeningSync;
 
@@ -97,6 +98,10 @@ public final class Playback extends MediaBrowserServiceCompat {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Set<String> loadedPages = new LinkedHashSet<>();
     private final ExecutorService browserWorker = Executors.newSingleThreadExecutor();
+    private final ExecutorService bookWorker = Executors.newSingleThreadExecutor();
+    private Store.BookPlayback book;
+    private int bookTrack, bookLoadGeneration;
+    private long trackOffset;
     private final ExecutorService artworkWorker = Executors.newSingleThreadExecutor();
     private Future<?> sessionArtworkLoad;
     private List<String> sessionArtworkUrls = Collections.emptyList();
@@ -182,6 +187,16 @@ public final class Playback extends MediaBrowserServiceCompat {
                         Feed.Episode updated = store.find(current.id);
                         if (updated != null) {
                             current = updated;
+                            if (Store.isAudiobook(current.id) && !wanted && !playerRunning
+                                    && state != PlaybackState.STATE_BUFFERING && remotePositionChanged(current)) {
+                                releasePlayer();
+                                book = null;
+                                trackOffset = 0;
+                                positionMs = store.position(current.id);
+                                playbackSyncRevision = store.remoteProgressRevision(current.id);
+                                ended = store.listened(current.id);
+                                publish(PlaybackState.STATE_PAUSED, null);
+                            }
                             publishMetadata();
                             refreshCarDownloadState();
                         } else {
@@ -274,6 +289,7 @@ public final class Playback extends MediaBrowserServiceCompat {
             requestedInitialRefresh = true;
             store.refresh();
         }
+        store.refreshAbsProgress();
         Bundle styles = carLibrary.rootStyles(rootHints);
         boolean recent = rootHints != null && rootHints.getBoolean(BrowserRoot.EXTRA_RECENT);
         return new BrowserRoot(recent ? RECENT : ROOT, styles);
@@ -634,7 +650,9 @@ public final class Playback extends MediaBrowserServiceCompat {
                 choose(current, true);
                 return;
             }
-            if (player != null && !ended) {
+            if (Store.isAudiobook(current.id) && !wanted && !playerRunning && !ended) {
+                prepare(current, positionMs, true);
+            } else if (player != null && !ended) {
                 requestPlay();
             } else {
                 boolean restart = ended;
@@ -771,7 +789,8 @@ public final class Playback extends MediaBrowserServiceCompat {
                 && episode.id.equals(current.id)
                 && player != null
                 && !ended
-                && !remotePositionChanged(episode)) {
+                && !remotePositionChanged(episode)
+                && !(Store.isAudiobook(episode.id) && play && !wanted && !playerRunning)) {
             if (play) requestPlay();
             return;
         }
@@ -799,6 +818,8 @@ public final class Playback extends MediaBrowserServiceCompat {
             finishedPlaybackDownload = new java.util.concurrent.atomic.AtomicBoolean();
         }
         releasePlayer();
+        book = null;
+        trackOffset = 0;
         handler.removeCallbacks(idle);
         current = episode;
         playbackSyncRevision = store.remoteProgressRevision(episode.id);
@@ -824,8 +845,52 @@ public final class Playback extends MediaBrowserServiceCompat {
             fail("Open the app on your phone to start playback.");
             return;
         }
+        if (Store.isAudiobook(episode.id)) {
+            int generation = bookLoadGeneration;
+            bookWorker.execute(() -> {
+                try {
+                    Store.BookPlayback opened = store.openBook(episode);
+                    handler.post(() -> {
+                        if (destroyed || generation != bookLoadGeneration || current == null
+                                || !episode.id.equals(current.id)) return;
+                        book = opened;
+                        playbackSyncRevision = store.remoteProgressRevision(episode.id);
+                        if (!explicitSeekDuringLoad) positionMs = opened.position;
+                        long total = opened.duration;
+                        if (positionMs >= total) positionMs = explicitSeekDuringLoad ? Math.max(0, total - 1) : 0;
+                        prepareBookTrack(positionMs);
+                    });
+                } catch (Exception failure) {
+                    handler.post(() -> {
+                        if (!destroyed && generation == bookLoadGeneration)
+                            fail("Can’t open audiobook. Check your Audiobookshelf connection.");
+                    });
+                }
+            });
+            return;
+        }
+        try { prepareMedia(episode, store.audioUri(episode), null); }
+        catch (Exception ignored) { fail("Can’t open this episode. Check your connection or try again."); }
+    }
+
+    private void prepareBookTrack(long position) {
+        if (book == null || current == null) return;
+        bookTrack = AbsClient.trackAt(book.tracks, position);
+        AbsClient.Track track = book.tracks.get(bookTrack);
+        trackOffset = track.offset;
+        positionMs = position;
+        if (book.token.isEmpty()) {
+            prepareMedia(current, Uri.parse(track.url), null);
+            return;
+        }
+        java.util.Map<String, String> headers = new java.util.HashMap<>();
+        headers.put("Authorization", "Bearer " + store.bookToken(current, book.token));
+        headers.put("android-allow-cross-domain-redirect", "0");
+        prepareMedia(current, Uri.parse(track.url), headers);
+    }
+
+    private void prepareMedia(Feed.Episode episode, Uri source, java.util.Map<String,String> headers) {
         try {
-            Uri source = store.audioUri(episode);
             if (source == null) throw new IllegalStateException("Episode source unavailable");
             streamingSource =
                     "https".equals(source.getScheme()) || "http".equals(source.getScheme());
@@ -858,7 +923,7 @@ public final class Playback extends MediaBrowserServiceCompat {
                         queuedSeek = -1;
                         seeking = false;
                         requestedSeek = -1;
-                        positionMs = Math.max(0, mp.getCurrentPosition());
+                        positionMs = trackOffset + Math.max(0, mp.getCurrentPosition());
                         if (next >= 0 && Math.abs(next - positionMs) > 250L) {
                             seek(next);
                             return;
@@ -871,7 +936,14 @@ public final class Playback extends MediaBrowserServiceCompat {
                     });
             active.setOnCompletionListener(
                     mp -> {
-                        if (mp == player) finishEpisode();
+                        if (mp != player) return;
+                        if (book != null && bookTrack + 1 < book.tracks.size()) {
+                            long boundary = book.tracks.get(bookTrack + 1).offset;
+                            store.saveProgress(current.id, boundary, duration(), false);
+                            releasePlayer();
+                            publish(PlaybackState.STATE_BUFFERING, null);
+                            prepareBookTrack(boundary);
+                        } else finishEpisode();
                     });
             active.setOnInfoListener(
                     (mp, what, extra) -> {
@@ -885,7 +957,8 @@ public final class Playback extends MediaBrowserServiceCompat {
                     });
             // The enclosure stays in this process; never set it on public metadata or
             // MediaDescription.
-            active.setDataSource(this, source);
+            if (headers == null) active.setDataSource(this, source);
+            else active.setDataSource(this, source, headers);
             active.prepareAsync();
         } catch (Exception ignored) {
             fail("Can’t open this episode. Check your connection or try again.");
@@ -998,7 +1071,7 @@ public final class Playback extends MediaBrowserServiceCompat {
         if (seeking) return requestedSeek;
         if (player != null && ready) {
             try {
-                return Math.max(0, player.getCurrentPosition());
+                return trackOffset + Math.max(0, player.getCurrentPosition());
             } catch (IllegalStateException ignored) {
                 /* Use last known position. */
             }
@@ -1007,6 +1080,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private long duration() {
+        if (current != null && Store.isAudiobook(current.id)) return book != null ? book.duration : current.durationMs;
         if (player != null && ready) {
             try {
                 int duration = player.getDuration();
@@ -1022,11 +1096,21 @@ public final class Playback extends MediaBrowserServiceCompat {
     private void seek(long ms) {
         if (current == null) return;
         long duration = duration();
-        long clamped = Math.max(0L, duration > 0 ? Math.min(duration, ms) : ms);
+        long clamped = Math.max(0L, duration > 0 ? Math.min(Store.isAudiobook(current.id) ? duration - 1 : duration, ms) : ms);
+        if (book != null && AbsClient.trackAt(book.tracks, clamped) != bookTrack) {
+            releasePlayer();
+            publish(PlaybackState.STATE_BUFFERING, null);
+            prepareBookTrack(Math.min(clamped, Math.max(0, duration - 1)));
+            return;
+        }
         if (seeking) {
             queuedSeek = clamped;
         } else if (player == null) {
             positionMs = clamped;
+            if (Store.isAudiobook(current.id) && state == PlaybackState.STATE_BUFFERING) {
+                explicitSeekDuringLoad = true;
+                return;
+            }
             prepare(current, clamped, false, true);
         } else if (!ready) {
             positionMs = clamped;
@@ -1035,7 +1119,7 @@ public final class Playback extends MediaBrowserServiceCompat {
             seeking = true;
             requestedSeek = clamped;
             try {
-                player.seekTo(clamped, MediaPlayer.SEEK_CLOSEST);
+                player.seekTo(Math.max(0, clamped - trackOffset), MediaPlayer.SEEK_CLOSEST);
             } catch (IllegalStateException ignored) {
                 seeking = false;
                 requestedSeek = -1;
@@ -1064,7 +1148,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private Feed.Episode autoNext() {
-        if (current == null || !wanted || continuationScope == null) return null;
+        if (current == null || !wanted || continuationScope == null || Store.isAudiobook(current.id)) return null;
         String scope = continuationScope;
         boolean phone = PlaybackOrder.PHONE.equals(scope);
         List<String> order = phone ? store.phonePlaybackOrder() : pinnedCarOrder;
@@ -1132,6 +1216,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private void releasePlayer() {
+        bookLoadGeneration++;
         if (player != null) {
             MediaPlayer old = player;
             player = null;
@@ -1436,6 +1521,7 @@ public final class Playback extends MediaBrowserServiceCompat {
     public void onDestroy() {
         destroyed = true;
         browserWorker.shutdownNow();
+        bookWorker.shutdownNow();
         clearSessionArtwork();
         artworkWorker.shutdownNow();
         savePosition();

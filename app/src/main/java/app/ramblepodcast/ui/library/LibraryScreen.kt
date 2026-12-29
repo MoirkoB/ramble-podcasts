@@ -25,6 +25,7 @@ import app.ramblepodcast.ui.settings.DownloadManagerScreen
 import app.ramblepodcast.ui.settings.FeedDialog
 import app.ramblepodcast.ui.settings.SettingsScreen
 import app.ramblepodcast.ui.settings.PodcastManagerScreen
+import app.ramblepodcast.ui.settings.AbsDialog
 import app.ramblepodcast.ui.settings.Welcome
 
 import android.media.MediaMetadata
@@ -78,6 +79,9 @@ internal fun LibraryScreen(
     var downloadManagerOpen by rememberSaveable { mutableStateOf(false) }
     var backupOpen by rememberSaveable { mutableStateOf(false) }
     var commentConverterEpisodeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editAbs by remember { mutableStateOf(false) }
+    var absAttempt by remember { mutableStateOf<Long?>(null) }
+    var absError by remember { mutableStateOf("") }
     var editFeed by remember { mutableStateOf(false) }
     var speedEpisode by remember { mutableStateOf<Feed.Episode?>(null) }
     var confirmDelete by remember { mutableStateOf<Feed.Episode?>(null) }
@@ -219,6 +223,29 @@ internal fun LibraryScreen(
             addError = subscriptionAddError
         }
     }
+    LaunchedEffect(revision, addingSubscription) {
+        val attempt = absAttempt ?: return@LaunchedEffect
+        if (store.absConnectedRevision != attempt) {
+            editAbs = false
+            absAttempt = null
+            absError = ""
+        } else if (!addingSubscription && subscriptionAddError.isNotEmpty()) {
+            absError = subscriptionAddError
+            absAttempt = null
+        }
+    }
+    if (editAbs) {
+        AbsDialog(
+            busy = absAttempt != null || addingSubscription,
+            error = absError,
+            close = { editAbs = false },
+            connect = { server, username, password, key ->
+                absError = ""
+                absAttempt = store.absConnectedRevision
+                store.addAudiobookshelf(server, username, password, key)
+            },
+        )
+    }
     if (editFeed) {
         FeedDialog(
             busy = addingFromKeys != null || addingSubscription,
@@ -239,6 +266,7 @@ internal fun LibraryScreen(
                 addError = ""
                 editFeed = true
             },
+            onAddAbs = { absError = ""; editAbs = true },
             onClose = { podcastsOpen = false },
         )
         return
@@ -379,7 +407,7 @@ internal fun LibraryScreen(
                     subscriptions.isNotEmpty() && activePodcasts.isEmpty() ->
                         NoActivePodcasts(area) { settings = true; podcastsOpen = true }
                     feed == null && !hasFeed ->
-                        Welcome(store, area, refreshing) {
+                        Welcome(store, area, refreshing, addAbs = { absError = ""; editAbs = true }) {
                             addError = ""
                             editFeed = true
                         }
@@ -398,6 +426,7 @@ internal fun LibraryScreen(
                             emptyMessage =
                                 when {
                                     feed == null -> "Pull down to refresh."
+                                    selectedPodcast?.audiobook == true -> "No unfinished audiobooks."
                                     feed.episodes.isEmpty() -> "No episodes yet."
                                     else -> "Nothing left to ramble about."
                                 },

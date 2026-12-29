@@ -53,7 +53,7 @@ internal fun PodcastSelector(
         val choice =
             if (activePodcasts.isEmpty()) Modifier
             else
-                Modifier.clickable(role = Role.Button, onClickLabel = "Choose podcast") {
+                Modifier.clickable(role = Role.Button, onClickLabel = "Choose subscription") {
                     onMenuChanged(true)
                 }
         Row(
@@ -61,7 +61,7 @@ internal fun PodcastSelector(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            PodcastSelectorArt(store, selectedPodcast?.artwork, 31.dp)
+            PodcastSelectorArt(store, selectedPodcast?.artwork, 31.dp, selectedPodcast?.audiobook == true)
             Text(
                 header,
                 Modifier.weight(1f, fill = false),
@@ -81,7 +81,7 @@ internal fun PodcastSelector(
             modifier = Modifier.widthIn(max = 320.dp),
         ) {
             DropdownMenuItem(
-                text = { Text("All podcasts") },
+                text = { Text("All subscriptions") },
                 onClick = { choosePodcast(null) },
                 leadingIcon = { PodcastSelectorArt(store, null, 32.dp) },
                 trailingIcon = {
@@ -100,7 +100,7 @@ internal fun PodcastSelector(
                         )
                     },
                     onClick = { choosePodcast(subscription.key) },
-                    leadingIcon = { PodcastSelectorArt(store, subscription.artwork, 32.dp) },
+                    leadingIcon = { PodcastSelectorArt(store, subscription.artwork, 32.dp, subscription.audiobook) },
                     trailingIcon = {
                         if (selectedPodcastKey == subscription.key)
                             Text("✓", Modifier.semantics { contentDescription = "Selected" })
@@ -112,8 +112,14 @@ internal fun PodcastSelector(
 }
 
 @Composable
-private fun PodcastSelectorArt(store: Store, artwork: String?, size: androidx.compose.ui.unit.Dp) {
-    if (artwork.isNullOrBlank()) {
+private fun PodcastSelectorArt(store: Store, artwork: String?, size: androidx.compose.ui.unit.Dp, audiobook: Boolean = false) {
+    if (audiobook) {
+        Image(
+            painterResource(R.drawable.ic_subscription_audiobook),
+            "Audiobookshelf",
+            Modifier.size(size).clip(RoundedCornerShape(7.dp)),
+        )
+    } else if (artwork.isNullOrBlank()) {
         Image(
             painterResource(R.drawable.ic_show),
             null,
@@ -134,7 +140,7 @@ internal fun NoActivePodcasts(modifier: Modifier, onManage: () -> Unit) {
                 "Enable a podcast in the phone column.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Button(onClick = onManage) { Text("Manage podcasts") }
+            Button(onClick = onManage) { Text("Manage Subscriptions") }
         }
     }
 }
@@ -258,9 +264,10 @@ private fun EpisodeRow(
                         fontWeight = FontWeight.SemiBold,
                         style = MaterialTheme.typography.titleSmall,
                     )
-                    if (source.isNotBlank())
+                    val subtitle = if (ep.author.isNotBlank()) ep.author else source
+                    if (subtitle.isNotBlank())
                         Text(
-                            source,
+                            subtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

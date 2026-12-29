@@ -78,7 +78,7 @@ internal fun EpisodeScreen(
         (if (isCurrent) player.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) else null)
             ?.takeIf { it > 0 } ?: store.duration(ep.id).takeIf { it > 0 } ?: ep.durationMs
     var position by remember(ep.id) { mutableLongStateOf(knownProgress) }
-    var dragging by remember(ep.id) { mutableStateOf(false) }
+    var dragRange by remember(ep.id) { mutableStateOf<ChapterTimeline.SeekRange?>(null) }
     var drag by remember(ep.id) { mutableFloatStateOf(0f) }
     val state = player.playback
     LaunchedEffect(ep.id, state, knownProgress, isCurrent) {
@@ -114,13 +114,22 @@ internal fun EpisodeScreen(
                 else -1
             }
         }
+    val chapterProgress = remember(revision, ep.id) { store.audiobookChapterProgress() }
+    val liveRange = ChapterTimeline.seekRange(
+        chapterState.chapters, position, duration, Store.isAudiobook(ep.id), chapterProgress,
+    )
+    // Keep the range fixed while scrubbing, even if playback crosses a chapter boundary.
+    val seekRange = dragRange ?: liveRange
     val chapterMarkers =
         remember(chapterState.chapters, duration) {
             ChapterTimeline.markerFractions(chapterState.chapters, duration)
         }
     val currentChapterTitle =
-        remember(chapterState.chapters, currentChapter) {
-            ChapterTimeline.playerTitle(chapterState.chapters, currentChapter)
+        remember(chapterState.chapters, currentChapter, seekRange.chapterIndex) {
+            ChapterTimeline.playerTitle(
+                chapterState.chapters,
+                seekRange.chapterIndex.takeIf { it >= 0 } ?: currentChapter,
+            )
         }
     var artworkOpen by rememberSaveable(ep.id) { mutableStateOf(false) }
     val artClick =
@@ -187,7 +196,7 @@ internal fun EpisodeScreen(
                         )
                     }
                 },
-                description = { EpisodeDescription(ep.title, published, description) },
+                description = { EpisodeDescription(ep.title, ep.author.takeIf { it.isNotBlank() } ?: published, description) },
                 chapters = {
                     chapterList(
                         chapterState,
@@ -209,22 +218,32 @@ internal fun EpisodeScreen(
             ep = ep,
             isCurrent = isCurrent,
             position = position,
-            duration = duration,
-            dragging = dragging,
+            seekRange = seekRange,
+            dragging = dragRange != null,
             drag = drag,
             playingNow = playingNow,
             selectedSpeed = selectedSpeed,
-            chapterMarkers = chapterMarkers,
+            chapterMarkers = if (seekRange.chapterIndex >= 0) emptyList() else chapterMarkers,
             onDrag = {
-                dragging = true
+                if (dragRange == null) dragRange = liveRange
                 drag = it
             },
             onSeek = {
-                player.jump(ep, (drag * duration).toLong(), isCurrent)
-                dragging = false
+                dragRange?.let { player.jump(ep, it.absolutePosition(drag), isCurrent) }
+                dragRange = null
             },
             compact = compact,
         )
+    }
+
+    var downloadProgress by remember(ep.id, status) { mutableStateOf<Float?>(null) }
+    LaunchedEffect(ep.id, status) {
+        if (status == Store.PENDING) {
+            while (true) {
+                downloadProgress = withContext(Dispatchers.IO) { store.downloadProgress(ep.id) }
+                delay(750)
+            }
+        }
     }
 
     val topActions: @Composable (Modifier, Boolean) -> Unit = { actionModifier, dualPane ->
@@ -236,6 +255,8 @@ internal fun EpisodeScreen(
             onRemove,
             actionModifier,
             onSwap = if (dualPane) ({ store.setSwapUnfoldedPlayer(!swapUnfoldedPlayer) }) else null,
+            downloadable = true,
+            downloadProgress = downloadProgress,
         )
     }
     val staticNotes: @Composable ColumnScope.() -> Unit = {

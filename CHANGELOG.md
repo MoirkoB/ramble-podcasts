@@ -1,5 +1,36 @@
 # Changes
 
+## 1.7.3
+
+- An invalid Audiobookshelf resume range now clears the validator so the next attempt can download from the start. Mixed-case text, JSON and ZIP responses are rejected.
+- Offline downloads validate track timing, file sizes and manifest limits before replacing a saved book manifest.
+- Ignore late progress acknowledgements for a disconnected or replaced subscription. Save the sync timestamp and pending status together.
+- Reuse parsed download records and compiled patterns during RSS and audiobook processing. Avoid an unused seek range when displaying chapter progress.
+- Remove the obsolete cancel icon. The player still uses the stop icon inside the download progress ring.
+
+## 1.7.2
+
+- Rename Download manager to Manage Downloads.
+- Show real byte-based progress around the player’s cancel-download icon for podcasts and audiobooks; unknown totals remain indeterminate.
+- Reduce expensive repeated network and cancellation-record queries during audiobook transfer; Android’s job cancellation remains immediate.
+
+- Optional chapter-relative audiobook seek bar in Settings → Appearance. Elapsed and remaining labels follow the current chapter; book-wide playback, sync and podcast controls are unchanged.
+
+## 1.7.1
+
+- Offline Audiobookshelf downloads for single-file and multi-file audiobooks, with persistent transfer queue and resumed partial files when the server supports validators/ranges.
+- Book-wide offline seeking, chapters, cover and queued progress reconciliation after connectivity returns.
+- Download on play, Wi-Fi-only setting, deletion of completed downloads and manual download/cancel controls on phone and Android Auto.
+- Original Ramble-style audiobook tile, not third-party branding. Audiobook bundles are managed in app storage.
+
+## 1.7.0
+
+- Audiobookshelf account subscriptions beside RSS in Manage Subscriptions.
+- Audio books only, shortest unfinished books first on phone and Android Auto.
+- Authenticated streaming and book-wide seeking across multiple files, with server chapters and artwork.
+- Playback progress and completion synchronized with the ABS account; pending progress is retried and newer changes are respected.
+- ABS credentials are kept in the Android Keystore-protected local store, not OPML or portable backups. HTTPS is the default; private LAN/Tailscale HTTP is an explicit option. Audiobook downloads and listening-session statistics are not included in this initial integration.
+
 ## 1.6.0
 
 - Keep a prepared, paused player ready for quick resume, including Android Auto, without repeating foreground promotion, audio focus acquisition or unchanged speed settings. Release focus when another app takes it or the audio route disconnects, and release idle resources after three minutes.

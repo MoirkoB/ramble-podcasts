@@ -1,6 +1,6 @@
 # Development
 
-Use JDK 21, Android SDK 36 and Build Tools 35. In Android Studio, set the Gradle JDK to 21.
+Use JDK 21, Android SDK 36 and Build Tools 36.1.0. In Android Studio, set the Gradle JDK to 21.
 
 ## Structure
 
@@ -39,7 +39,7 @@ adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e feed http://10.0.2.2:19879/feed.xml app.ramblepodcast.test/app.ramblepodcast.playback.PlaybackSmoke
 ```
 
-Debug builds allow the local HTTP fixture. Release builds require HTTPS.
+Debug builds allow the local RSS HTTP fixture. RSS addresses require HTTPS in release; ABS HTTP is separately validated for private LAN/Tailscale connections.
 
 Manually check playback, downloads, chapters, scrolling and artwork zoom on the phone. Check folded, unfolded and cover-screen layouts. In Android Auto, verify podcast browsing, seek controls, speed changes and that autoplay stops at a different podcast.
 
@@ -58,3 +58,9 @@ Playback doesn't require a Google account. To test sync, register an Android OAu
 Sign the APK with the established release key. For Google Play, build a signed Android App Bundle with the upload key. Keep keys, passwords, APKs, local SDK paths, private feeds and backups out of Git.
 
 The static website is in `docs/`. To preview it, run `python3 -m http.server 8000 --directory docs`. GitHub Pages serves the `main` branch from `/docs`; keep the existing privacy policy URL.
+
+## Audiobookshelf
+
+The Add ABS dialog connects directly to an Audiobookshelf server via HTTPS or explicitly selected private LAN/Tailscale HTTP with either a user login or API key. It uses the official library, item, cover and media-progress API; access/refresh tokens are encrypted with an Android Keystore key and never enter RSS, OPML, Drive progress synchronization or portable backup exports. ABS is the authoritative account for book progress. Playback streams the item's individual audio tracks and uses absolute book time, including chapters and cross-file seeks. Offline audiobook bundles use app-managed storage and atomically commit the track manifest only when all file lengths are verified. The durable download job honors the Wi-Fi-only preference. A separate network job retries queued playback positions. Server listening-session statistics are not included.
+
+Tests: `AbsClientTest` verifies library pagination, ebook exclusion, auth rotation, progress payloads, track ordering, absolute seeking and conflict policy. `PlaybackOrderTest` covers the book ordering and completion filtering on both phone and car. OfflineBookTest checks complete and corrupt manifests, multi-file seeking and revision invalidation. The standalone host fixture (`tests/run_abs_http_fixture.sh`, with JAR paths from the Gradle cache) makes real local HTTP calls and checks auth, browse, chapters/tracks, cover no credentialed redirects, verified audio lengths and interrupted HTTP range resume. An actual ABS server/device is required to verify sign-in, streaming, chapter seeking, and progress changes in the official client or Absorb.

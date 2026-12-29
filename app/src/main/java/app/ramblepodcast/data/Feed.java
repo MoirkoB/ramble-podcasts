@@ -18,9 +18,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Local, bounded parsing for an RSS feed with audio enclosures and optional chapter metadata. */
 public final class Feed {
+    private static final Pattern IMAGE_WIDTH =
+            Pattern.compile("(\\S+?)\\s+(\\d{1,7})w\\s*(?:,|$)");
+    private static final Pattern INTEGER_PART = Pattern.compile("[0-9]+");
+    private static final Pattern SECOND_PART = Pattern.compile("[0-9]+(?:\\.[0-9]+)?");
     private static final long FEED_LIMIT = 24 * 1024 * 1024;
     private static final long CHAPTER_LIMIT = 4 * 1024 * 1024;
     private static final String ATOM = "http://www.w3.org/2005/Atom";
@@ -39,7 +44,7 @@ public final class Feed {
     }
 
     public static final class Episode {
-        public final String id, title, description, artwork, audio, chapters, date;
+        public final String id, title, description, artwork, audio, chapters, date, author;
         public final long durationMs, lengthBytes;
         public final List<Chapter> embeddedChapters;
         public final List<String> artworkUrls;
@@ -135,6 +140,14 @@ public final class Feed {
                 List<Chapter> embeddedChapters,
                 List<String> artworkUrls,
                 String originalId) {
+            this(id, title, description, artwork, audio, chapters, date, durationMs, lengthBytes,
+                    embeddedChapters, artworkUrls, originalId, "");
+        }
+
+        Episode(String id, String title, String description, String artwork, String audio, String chapters,
+                String date, long durationMs, long lengthBytes, List<Chapter> embeddedChapters,
+                List<String> artworkUrls, String originalId, String author) {
+            this.author = author;
             this.artworkUrls = immutable(artworkUrls);
             this.id = id;
             this.originalId = originalId;
@@ -372,9 +385,7 @@ public final class Feed {
         String best = "", fallback = "";
         long distance = Long.MAX_VALUE;
         // The Podcast Namespace format uses an image URL followed by a width descriptor.
-        java.util.regex.Matcher m =
-                java.util.regex.Pattern.compile("(\\S+?)\\s+(\\d{1,7})w\\s*(?:,|$)")
-                        .matcher(srcset);
+        java.util.regex.Matcher m = IMAGE_WIDTH.matcher(srcset);
         while (m.find()) {
             String url = resolve(base, m.group(1).replaceFirst("^,", ""));
             if (url.isEmpty()) continue;
@@ -710,8 +721,8 @@ public final class Feed {
             double seconds = 0;
             for (int i = 0; i < parts.length; ++i) {
                 String part = parts[i];
-                if (!part.matches(i == parts.length - 1 ? "[0-9]+(?:\\.[0-9]+)?" : "[0-9]+"))
-                    return -1;
+                Pattern format = i == parts.length - 1 ? SECOND_PART : INTEGER_PART;
+                if (!format.matcher(part).matches()) return -1;
                 double n = Double.parseDouble(part);
                 if (i > 0 && n >= 60) return -1;
                 seconds = seconds * 60 + n;

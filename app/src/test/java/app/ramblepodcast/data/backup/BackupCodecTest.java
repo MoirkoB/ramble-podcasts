@@ -25,6 +25,7 @@ public final class BackupCodecTest {
         library.put("scan", false);
         library.put("swapUnfoldedPlayer", true);
         library.put("openPlayerOnLaunch", true);
+        library.put("audiobookChapterProgress", true);
         library.put("autoPlayNext", true);
         library.put("downloadOnPlay", true);
         library.put("last", "rss:example");
@@ -68,6 +69,7 @@ public final class BackupCodecTest {
         assertEquals("Show Α", decoded.feeds.get(0).title);
         assertEquals("My show", decoded.feeds.get(0).alias);
         assertEquals(original.feeds.get(0).url, decoded.feeds.get(0).url);
+        assertEquals(Boolean.TRUE, decoded.library.get("audiobookChapterProgress"));
         assertEquals(original.library, decoded.library);
         assertEquals(0, new org.json.JSONObject(json).getJSONObject("episodeList").length());
         assertEquals(1.15f, (Float) decoded.player.get("speed"), 0f);

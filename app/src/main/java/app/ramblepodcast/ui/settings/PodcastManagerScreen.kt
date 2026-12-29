@@ -30,6 +30,7 @@ internal fun PodcastManagerScreen(
     store: Store,
     subscriptions: List<Store.Subscription>,
     onAdd: () -> Unit,
+    onAddAbs: () -> Unit,
     onClose: () -> Unit,
 ) {
     var renameKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -39,13 +40,19 @@ internal fun PodcastManagerScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Podcasts") },
+                title = { Text("Subscriptions") },
                 navigationIcon = { SettingsBackButton(onClick = onClose) },
-                actions = { TextButton(onClick = onAdd) { Text("Add RSS feed") } },
             )
         },
     ) { insets ->
         Column(Modifier.fillMaxSize().padding(insets)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(onClick = onAdd, modifier = Modifier.weight(1f)) { Text("Add RSS") }
+                OutlinedButton(onClick = onAddAbs, modifier = Modifier.weight(1f)) { Text("Add ABS") }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -67,18 +74,18 @@ internal fun PodcastManagerScreen(
                         Box(Modifier.weight(1f)) {
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .clickable(role = Role.Button, onClickLabel = "Podcast options") {
+                                    .clickable(role = Role.Button, onClickLabel = "Subscription options") {
                                         menuKey = subscription.key
                                     }
                                     .padding(end = 8.dp, top = 8.dp, bottom = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    subscription.displayName,
-                                    Modifier.weight(1f),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(subscription.displayName, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    if (subscription.audiobook) Text(
+                                        "Audiobookshelf", style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 Icon(
                                     painterResource(R.drawable.ic_subscription_more),
                                     contentDescription = null,
@@ -120,7 +127,7 @@ internal fun PodcastManagerScreen(
         }
         AlertDialog(
             onDismissRequest = { renameKey = null },
-            title = { Text("Rename podcast") },
+            title = { Text("Rename subscription") },
             text = {
                 OutlinedTextField(
                     name,
@@ -149,7 +156,7 @@ internal fun PodcastManagerScreen(
     subscriptions.firstOrNull { it.key == removeKey }?.let { subscription ->
         AlertDialog(
             onDismissRequest = { removeKey = null },
-            title = { Text("Remove podcast?") },
+            title = { Text("Remove subscription?") },
             text = {
                 Text("“${subscription.displayName}” will be removed from both lists. Downloads and listening history are kept.")
             },

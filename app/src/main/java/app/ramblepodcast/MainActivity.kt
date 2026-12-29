@@ -32,11 +32,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
+    private var absProgressPoll: Job? = null
     private lateinit var player: PhonePlayback
     private var revision by mutableIntStateOf(0)
     private var catalogRevision by mutableIntStateOf(0)
@@ -238,6 +242,8 @@ class MainActivity : ComponentActivity() {
         revision++
         maybeRequestNotificationPermission()
         refreshOnLaunchIfReady()
+        store.refreshAudiobooks()
+        store.refreshAbsProgress()
     }
 
     override fun onStart() {
@@ -254,9 +260,17 @@ class MainActivity : ComponentActivity() {
         player.connect()
         ListeningSyncJob.configure(this)
         ListeningSync.get(this).kick(null)
+        absProgressPoll = lifecycleScope.launch {
+            while (isActive) {
+                delay(30_000)
+                store.refreshAbsProgress()
+            }
+        }
     }
 
     override fun onStop() {
+        absProgressPoll?.cancel()
+        absProgressPoll = null
         player.disconnect()
         unregisterReceiver(storeEvents)
         super.onStop()

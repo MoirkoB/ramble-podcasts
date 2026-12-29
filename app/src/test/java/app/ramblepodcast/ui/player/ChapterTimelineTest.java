@@ -69,4 +69,66 @@ public final class ChapterTimelineTest {
         assertTrue(ChapterTimeline.markerFractions(List.of(at(0), at(3000)), -1).isEmpty());
         assertTrue(ChapterTimeline.markerFractions(List.of(at(0)), 3000).isEmpty());
     }
+
+    @Test
+    public void chapterModeIsAudiobookOnlyAndDefaultsToWholeTimeline() {
+        List<Feed.Chapter> chapters = List.of(at(0), at(30000), at(60000));
+        for (boolean audiobook : new boolean[] {false, true}) {
+            for (boolean enabled : new boolean[] {false, true}) {
+                ChapterTimeline.SeekRange range =
+                        ChapterTimeline.seekRange(chapters, 45000, 120000, audiobook, enabled);
+                if (audiobook && enabled) {
+                    assertEquals(1, range.chapterIndex);
+                    assertEquals(30000, range.startMs);
+                    assertEquals(60000, range.endMs);
+                    assertEquals(.5f, range.fraction(45000), 0f);
+                    assertEquals(15000, range.elapsedMs(45000));
+                    assertEquals(37500, range.absolutePosition(.25f));
+                } else {
+                    assertEquals(-1, range.chapterIndex);
+                    assertEquals(0, range.startMs);
+                    assertEquals(120000, range.endMs);
+                    assertEquals(.375f, range.fraction(45000), 0f);
+                }
+            }
+        }
+    }
+
+    @Test
+    public void chapterProgressRollsOverAndUsesOriginalBookPositions() {
+        List<Feed.Chapter> chapters = List.of(at(0), at(30000), at(60000), at(120000));
+        ChapterTimeline.SeekRange previous =
+                ChapterTimeline.seekRange(chapters, 59999, 120000, true, true);
+        ChapterTimeline.SeekRange current =
+                ChapterTimeline.seekRange(chapters, 60000, 120000, true, true);
+        assertEquals(60000, previous.absolutePosition(1f));
+        assertEquals(45000, previous.absolutePosition(.5f));
+        assertEquals(2, current.chapterIndex);
+        assertEquals(0f, current.fraction(60000), 0f);
+        assertEquals(90000, current.absolutePosition(.5f));
+        ChapterTimeline.SeekRange completed =
+                ChapterTimeline.seekRange(chapters, 120000, 120000, true, true);
+        assertEquals(2, completed.chapterIndex);
+        assertEquals(1f, completed.fraction(120000), 0f);
+        assertEquals(60000, completed.durationMs());
+    }
+
+    @Test
+    public void missingChapterBoundsAndDuplicateStartsAreSafe() {
+        List<Feed.Chapter> chapters = List.of(at(1000), at(30000), at(30000), at(70000));
+        assertEquals(-1, ChapterTimeline.seekRange(chapters, 0, 60000, true, true).chapterIndex);
+        assertEquals(-1, ChapterTimeline.seekRange(chapters, -1, 60000, true, true).chapterIndex);
+        assertEquals(-1, ChapterTimeline.seekRange(chapters, 30000, 0, true, true).chapterIndex);
+        assertEquals(-1, ChapterTimeline.seekRange(List.of(), 30000, 60000, true, true).chapterIndex);
+        ChapterTimeline.SeekRange range =
+                ChapterTimeline.seekRange(chapters, 35000, 60000, true, true);
+        assertEquals(2, range.chapterIndex);
+        assertEquals(30000, range.startMs);
+        assertEquals(60000, range.endMs);
+        assertEquals(30000, range.absolutePosition(-1f));
+        assertEquals(60000, range.absolutePosition(2f));
+        assertEquals(30000, range.absolutePosition(Float.NaN));
+        assertEquals(0, range.elapsedMs(1000));
+        assertEquals(30000, range.elapsedMs(90000));
+    }
 }

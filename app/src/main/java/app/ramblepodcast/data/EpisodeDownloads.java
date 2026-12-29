@@ -313,6 +313,22 @@ final class EpisodeDownloads {
         return result;
     }
 
+    Float downloadProgress(String id) {
+        long row = preferences.getLong(DOWNLOAD_KEY + id, -1);
+        if (row < 0 || preferences.getLong(REDIRECT_KEY + id, -2) == row) return null;
+        try (Cursor cursor =
+                downloadManager.query(new DownloadManager.Query().setFilterById(row))) {
+            if (cursor == null || !cursor.moveToFirst()) return null;
+            long downloaded = cursor.getLong(
+                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            long total = cursor.getLong(
+                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+            return DownloadProgress.fraction(downloaded, total);
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
     long localBytes(String id) {
         if (preferences.contains(FILE_KEY + id)) return preferences.getLong(SIZE_KEY + id, -1);
         File file = downloadFile(id);

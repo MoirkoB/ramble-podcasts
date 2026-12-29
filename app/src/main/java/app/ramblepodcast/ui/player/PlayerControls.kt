@@ -23,6 +23,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -79,7 +80,7 @@ internal fun PlayerPanel(
     ep: Feed.Episode,
     isCurrent: Boolean,
     position: Long,
-    duration: Long,
+    seekRange: ChapterTimeline.SeekRange,
     dragging: Boolean,
     drag: Float,
     playingNow: Boolean,
@@ -89,6 +90,7 @@ internal fun PlayerPanel(
     onSeek: () -> Unit,
     compact: Boolean,
 ) {
+    val duration = seekRange.durationMs()
     val actualSpeed =
         player.playback
             ?.takeIf { isCurrent && it.state == PlaybackState.STATE_PLAYING }
@@ -102,11 +104,14 @@ internal fun PlayerPanel(
         if (duration > 0) {
             val enabled = player.controller != null
             Slider(
-                value = if (dragging) drag else (position.toFloat() / duration).coerceIn(0f, 1f),
+                value = if (dragging) drag else seekRange.fraction(position),
                 onValueChange = onDrag,
                 onValueChangeFinished = onSeek,
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription =
+                        if (seekRange.chapterIndex >= 0) "Chapter progress" else "Playback progress"
+                },
                 track = { sliderState -> ChapterSeekTrack(sliderState, chapterMarkers, enabled) },
             )
             Row(
@@ -114,7 +119,8 @@ internal fun PlayerPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 val here =
-                    if (dragging) (drag * duration).toLong() else position.coerceIn(0, duration)
+                    if (dragging) seekRange.elapsedMs(seekRange.absolutePosition(drag))
+                    else seekRange.elapsedMs(position)
                 Text(clock(here), style = MaterialTheme.typography.labelMedium)
                 Text(
                     "−" + clock(ListeningProgress.remainingAtSpeed(duration, here, actualSpeed)),
@@ -217,6 +223,8 @@ internal fun PlayerTopActions(
     onRemove: () -> Unit,
     modifier: Modifier = Modifier,
     onSwap: (() -> Unit)? = null,
+    downloadable: Boolean = true,
+    downloadProgress: Float? = null,
 ) {
     Row(
         modifier = modifier.height(48.dp),
@@ -250,25 +258,71 @@ internal fun PlayerTopActions(
                 fontWeight = FontWeight.SemiBold,
             )
         }
-        PlayerAction(
-            when (status) {
-                Store.DOWNLOADED -> R.drawable.ic_player_downloaded
-                Store.PENDING -> R.drawable.ic_player_cancel
-                Store.FAILED -> R.drawable.ic_player_retry
-                else -> R.drawable.ic_player_download
+        if (downloadable) {
+            if (status == Store.PENDING) {
+                DownloadProgressAction(downloadProgress, onRemove)
+            } else {
+                PlayerAction(
+                    when (status) {
+                        Store.DOWNLOADED -> R.drawable.ic_player_downloaded
+                        Store.FAILED -> R.drawable.ic_player_retry
+                        else -> R.drawable.ic_player_download
+                    },
+                    when (status) {
+                        Store.DOWNLOADED -> "Remove download"
+                        Store.FAILED -> "Retry download"
+                        else -> "Download episode"
+                    },
+                    status == Store.DOWNLOADED,
+                    if (status == Store.DOWNLOADED) onRemove else onDownload,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadProgressAction(progress: Float?, onCancel: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val ring = Modifier.size(32.dp).clearAndSetSemantics {}
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text("Cancel download") } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(
+            onClick = onCancel,
+            modifier = Modifier.size(48.dp).semantics {
+                stateDescription =
+                    if (progress == null) "Download in progress"
+                    else "${(progress * 100).toInt()}% downloaded"
             },
-            when (status) {
-                Store.DOWNLOADED -> "Remove download"
-                Store.PENDING -> "Cancel download"
-                Store.FAILED -> "Retry download"
-                else -> "Download episode"
-            },
-            status == Store.DOWNLOADED,
-            {
-                if (status == Store.DOWNLOADED || status == Store.PENDING) onRemove()
-                else onDownload()
-            },
-        )
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (progress == null) {
+                    CircularProgressIndicator(
+                        modifier = ring,
+                        color = colors.primary,
+                        strokeWidth = 2.5.dp,
+                        trackColor = colors.onSurfaceVariant.copy(alpha = .2f),
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        progress = { progress },
+                        modifier = ring,
+                        color = colors.primary,
+                        strokeWidth = 2.5.dp,
+                        trackColor = colors.onSurfaceVariant.copy(alpha = .2f),
+                    )
+                }
+                Icon(
+                    painterResource(R.drawable.ic_player_download_stop),
+                    contentDescription = "Cancel download",
+                    modifier = Modifier.size(14.dp),
+                    tint = colors.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

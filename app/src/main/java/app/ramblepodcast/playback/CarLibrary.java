@@ -252,6 +252,7 @@ final class CarLibrary {
         String source = episodeShowTitle(episode);
         if (duration <= 0) return shortText(source);
         String time = displayDuration(duration);
+        if (Store.isAudiobook(episode.id) && !episode.author.isEmpty()) return shortText(time + " · " + episode.author);
         return store.visibleSubscriptionCount(Surface.CAR) > 1
                 ? shortText(time + " · " + source)
                 : time;
@@ -270,6 +271,7 @@ final class CarLibrary {
     }
 
     String episodeShowTitle(Feed.Episode episode) {
+        if (episode != null && !episode.author.isEmpty()) return episode.author;
         String source = episode == null ? "" : store.episodeShowName(episode.id);
         return source == null || source.trim().isEmpty() ? store.showName(Surface.CAR) : source;
     }

@@ -18,7 +18,7 @@ public final class PlaybackOrder {
     private static final Pattern CAR_SCOPE =
             Pattern.compile(
                     "all|downloads|unplayed(?:-oldest|-newest)?|played|progress|show:[0-9a-f]{64}");
-    private static final Pattern EPISODE_ID = Pattern.compile("(rss:)?[0-9a-f]{64}");
+    private static final Pattern EPISODE_ID = Pattern.compile("((rss|abs):)?[0-9a-f]{64}");
 
     private PlaybackOrder() {}
 
@@ -66,6 +66,12 @@ public final class PlaybackOrder {
     public static List<Feed.Episode> oldestFirst(List<Feed.Episode> episodes) {
         List<Feed.Episode> ordered = new ArrayList<>(episodes);
         EpisodeDates.sort(ordered, true);
+        // Podcasts keep chronological order; audiobook candidates are grouped by length.
+        ordered.sort((a, b) -> {
+            boolean left = a.id.startsWith("abs:"), right = b.id.startsWith("abs:");
+            if (left != right) return left ? 1 : -1;
+            return left ? Long.compare(a.durationMs, b.durationMs) : 0;
+        });
         return ordered;
     }
 

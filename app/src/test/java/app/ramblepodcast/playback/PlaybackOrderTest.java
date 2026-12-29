@@ -12,6 +12,23 @@ import java.util.function.Function;
 
 public final class PlaybackOrderTest {
     @Test
+    public void audiobooksUseLengthAndCompletionWhilePodcastsRemainChronological() {
+        Feed.Episode longBook = new Feed.Episode("abs:long", "Long", "", "", "", "", "", 20000, List.of());
+        Feed.Episode shortBook = new Feed.Episode("abs:short", "Short", "", "", "", "", "", 5000, List.of());
+        Feed.Episode finished = new Feed.Episode("abs:finished", "Finished", "", "", "", "", "", 1000, List.of());
+        Feed.Episode later = episode("later", "2025-03-01T00:00:00Z");
+        Feed.Episode earlier = episode("earlier", "2025-01-01T00:00:00Z");
+        List<Feed.Episode> input = List.of(longBook, later, finished, shortBook, earlier);
+        Function<String,String> owner = id -> id.startsWith("abs:") ? "book-source" : "rss-source";
+        assertEquals(List.of(shortBook,longBook),
+                PlaybackOrder.visibleEpisodes(input,"book-source",owner,id -> id.equals("abs:finished")));
+        assertEquals(List.of(earlier,later,shortBook,longBook),
+                PlaybackOrder.visibleEpisodes(input,null,owner,id -> id.equals("abs:finished")));
+        String id = "abs:" + "a".repeat(64);
+        assertEquals(id, PlaybackOrder.episodeId(PlaybackOrder.carMediaId("show:"+"b".repeat(64),id)));
+    }
+
+    @Test
     public void followsVisibleSortAndNeverWrapsOrFindsUnlistedItems() {
         List<String> visible = List.of("sorted-first", "sorted-third", "sorted-second");
         assertEquals("sorted-third", nextForOnePodcast(visible, "sorted-first", id -> true));

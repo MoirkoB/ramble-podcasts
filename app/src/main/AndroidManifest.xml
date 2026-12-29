@@ -7,7 +7,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"/>
     <queries><package android:name="com.google.android.projection.gearhead"/><package android:name="com.google.android.googlequicksearchbox"/></queries>
     <application android:allowBackup="false" android:dataExtractionRules="@xml/private_data" android:label="@string/app_name" android:icon="@mipmap/ic_ramble"
-        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="false" android:appCategory="audio">
+        android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="true" android:appCategory="audio">
         <activity android:name="app.ramblepodcast.MainActivity" android:exported="true">
             <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
         </activity>
@@ -19,6 +19,8 @@
         <service android:name="app.ramblepodcast.data.DownloadPlacementJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <service android:name="app.ramblepodcast.data.backup.BackupJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <service android:name="app.ramblepodcast.data.sync.ListeningSyncJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name="app.ramblepodcast.data.AbsDownloadJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
+        <service android:name="app.ramblepodcast.data.AbsProgressJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <service android:name="app.ramblepodcast.data.DownloadRedirectJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true"/>
         <provider tools:ignore="ExportedContentProvider" android:name="app.ramblepodcast.artwork.ArtworkProvider" android:authorities="${applicationId}.artwork" android:exported="true"/>
         <receiver android:name="app.ramblepodcast.data.DownloadFinished" android:exported="true" android:permission="android.permission.SEND_DOWNLOAD_COMPLETED_INTENTS">
