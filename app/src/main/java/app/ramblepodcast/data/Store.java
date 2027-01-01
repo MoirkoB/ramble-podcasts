@@ -80,6 +80,8 @@ public final class Store {
     public static final String CATALOG_CHANGED = "catalog";
     public static final String CHAPTER_IMPORT_CHANGED = "chapterImportChanged";
     private final ExecutorService scans = Executors.newSingleThreadExecutor();
+    // Position writes must not wait behind unrelated RSS or catalog scans.
+    private final ExecutorService absProgressWrites = Executors.newSingleThreadExecutor();
     private final java.util.concurrent.atomic.AtomicBoolean finishedCleanupQueued =
             new java.util.concurrent.atomic.AtomicBoolean();
     private final Set<String> scheduled = ConcurrentHashMap.newKeySet();
@@ -471,12 +473,14 @@ public final class Store {
                 Feed old = catalogs.get(key);
                 if (old != null) {
                     SharedPreferences.Editor cleanup = preferences.edit();
-                    for (Feed.Episode ep : old.episodes) cleanup.remove("abs-dirty:" + ep.id).remove("abs-seen:" + ep.id);
+                    for (Feed.Episode ep : old.episodes) cleanup.remove("abs-dirty:" + ep.id).remove("abs-seen:" + ep.id).remove("abs-attempt:" + ep.id);
                     cleanup.apply();
                 }
                 absDownloads.cancelSource(key);
-                absClients.remove(key);
-                absSecrets.remove(key);
+                synchronized (absClients) {
+                    absClients.remove(key);
+                    absSecrets.remove(key);
+                }
             }
             catalogs.remove(key);
             saveSubscriptions();
@@ -840,14 +844,18 @@ public final class Store {
                 boolean adding;
                 synchronized (this) { adding = !sources.containsKey(source.key); }
                 try {
-                    absSecrets.save(source.key, credentials.access, credentials.refresh);
-                    absClients.remove(source.key);
+                    synchronized (absClients) {
+                        absSecrets.save(source.key, credentials.access, credentials.refresh);
+                        absClients.remove(source.key);
+                    }
                     loadAbs(source, adding);
                     absConnectedRevision++;
                 } catch (Exception failure) {
                     if (adding) {
-                        absClients.remove(source.key);
-                        absSecrets.remove(source.key);
+                        synchronized (absClients) {
+                            absClients.remove(source.key);
+                            absSecrets.remove(source.key);
+                        }
                     }
                     throw failure;
                 }
@@ -869,11 +877,12 @@ public final class Store {
             String author = book.optString("author", "");
             String description = book.optString("description", "");
             String cover = "abs-cover:" + source.key + ":" + remote;
-            episodes.add(new Feed.Episode(id, title, description, cover, "", "", "",
+            episodes.add(new Feed.Episode(id, title, description, cover, "", "", book.optString("date", ""),
                     book.getLong("duration"), book.optLong("size", -1), Collections.emptyList(),
-                    Collections.singletonList(cover), remote, author));
+                    Collections.singletonList(cover), remote, author,
+                    book.optString("seriesName", ""), book.optString("seriesSequence", "")));
         }
-        episodes.sort(java.util.Comparator.comparingLong(e -> e.durationMs));
+        AudiobookOrder.sort(episodes);
         return new Feed("Audiobookshelf", "", episodes);
     }
 
@@ -881,57 +890,64 @@ public final class Store {
         AbsClient client = absClient(source);
         JSONArray books = client.books();
         Feed fetched = absFeed(source, books);
-        // Flush unsent local progress before pulling the authoritative server snapshot.
-        for (Feed.Episode episode : fetched.episodes) {
-            if (preferences.contains("abs-dirty:" + episode.id)) {
-                syncAbsOne(source, episode, false);
-            }
-        }
-        JSONArray progress = client.progress();
-        Map<String, JSONObject> remote = new HashMap<>();
-        for (int i = 0; i < progress.length(); i++) {
-            JSONObject item = progress.optJSONObject(i);
-            if (item != null && item.isNull("episodeId")) {
-                remote.put(item.optString("libraryItemId"), item);
-            }
-        }
-        synchronized (this) {
-            if (!adding && sources.get(source.key) != source) return;
-            AtomicFile cache = catalogFor(source);
-            FileOutputStream out = cache.startWrite();
-            try {
-                out.write(books.toString().getBytes(StandardCharsets.UTF_8));
-                cache.finishWrite(out);
-            } catch (Exception failure) { cache.failWrite(out); throw failure; }
-            if (adding) { sources.put(source.key, source); saveSubscriptions(); }
-            catalogs.put(source.key, fetched);
-            absCatalogLast.put(source.key, android.os.SystemClock.elapsedRealtime());
-            for (Feed.Episode ep : fetched.episodes) {
-                if (!ep.id.equals(syncProtectedId) && !preferences.contains("abs-dirty:" + ep.id)) {
-                    applyAbsProgress(ep, remote.getOrDefault(ep.originalId, new JSONObject()));
+        // A failed write must not prevent the rest of the catalog from refreshing.
+        absProgressLock.lock();
+        try {
+            for (Feed.Episode episode : fetched.episodes) {
+                if (preferences.contains("abs-dirty:" + episode.id)) {
+                    try { syncAbsOneLocked(source, episode, false); }
+                    catch (Exception unsent) { AbsProgressJob.schedule(app); }
                 }
             }
-            publishSubscriptions();
-        }
+            JSONArray progress = client.progress();
+            Map<String, JSONObject> remote = new HashMap<>();
+            for (int i = 0; i < progress.length(); i++) {
+                JSONObject item = progress.optJSONObject(i);
+                if (item != null && item.isNull("episodeId")) {
+                    remote.put(item.optString("libraryItemId"), item);
+                }
+            }
+            synchronized (this) {
+                if (!adding && sources.get(source.key) != source) return;
+                if (absClients.get(source.key) != client) return;
+                AtomicFile cache = catalogFor(source);
+                FileOutputStream out = cache.startWrite();
+                try {
+                    out.write(books.toString().getBytes(StandardCharsets.UTF_8));
+                    cache.finishWrite(out);
+                } catch (Exception failure) { cache.failWrite(out); throw failure; }
+                if (adding) { sources.put(source.key, source); saveSubscriptions(); }
+                catalogs.put(source.key, fetched);
+                absCatalogLast.put(source.key, android.os.SystemClock.elapsedRealtime());
+                for (Feed.Episode ep : fetched.episodes) {
+                    if (!ep.id.equals(syncProtectedId) && !preferences.contains("abs-dirty:" + ep.id)) {
+                        applyAbsProgress(ep, remote.getOrDefault(ep.originalId, new JSONObject()));
+                    }
+                }
+                publishSubscriptions();
+            }
+        } finally { absProgressLock.unlock(); }
         ScanJob.configure(app);
         changed(true);
     }
 
     private synchronized boolean applyAbsProgress(Feed.Episode ep, JSONObject remote) {
+        if (!AbsProgress.validRemote(remote)) return false;
         long serverUpdate = remote.optLong("lastUpdate", 0);
         long previouslySeen = preferences.getLong("abs-seen:" + ep.id, 0);
         if (serverUpdate > 0 && serverUpdate < previouslySeen) return false;
-        long pos = Math.min(ep.durationMs, AbsClient.millis(remote.optDouble("currentTime", 0)));
+        long dur = AbsProgress.duration(AbsClient.millis(remote.optDouble("duration", 0)), ep.durationMs);
+        long pos = AbsProgress.position(AbsClient.millis(remote.optDouble("currentTime", 0)), dur);
         boolean played = remote.optBoolean("isFinished", false);
         boolean newlyFinished = played && !listened(ep.id);
         boolean changed = position(ep.id) != pos || listened(ep.id) != played;
         // A poll of a large library usually changes one or zero titles. Avoid writing thousands
         // of empty progress rows (and serializing the preferences file for every book).
         if (!changed && previouslySeen == serverUpdate
-                && (duration(ep.id) == ep.durationMs || (serverUpdate == 0 && duration(ep.id) == 0)))
+                && (duration(ep.id) == dur || (serverUpdate == 0 && duration(ep.id) == 0)))
             return false;
         preferences.edit().putLong("pos:" + ep.id, pos)
-                .putLong("duration:" + ep.id, ep.durationMs).putBoolean("played:" + ep.id, played)
+                .putLong("duration:" + ep.id, dur).putBoolean("played:" + ep.id, played)
                 .putLong("abs-seen:" + ep.id, remote.optLong("lastUpdate", 0)).apply();
         if (changed) syncedRevisions.put(ep.id, ++syncedRevision);
         if (newlyFinished) requestFinishedDownloadCleanup();
@@ -946,21 +962,21 @@ public final class Store {
             return;
         }
         if (!absSyncScheduled.add(id)) return;
-        scans.execute(() -> {
+        absProgressWrites.execute(() -> {
+            long before = preferences.getLong("abs-dirty:" + id, 0);
+            boolean failed = false;
             try {
                 Feed.Episode ep = findAbsForSync(id);
                 Source source;
                 synchronized (this) { source = sources.get(episodeSubscriptionKey(id)); }
-                long before = preferences.getLong("abs-dirty:" + id, 0);
                 if (ep != null && source != null && source.audiobook()) syncAbsOne(source, ep, false);
+            } catch (Exception unsent) {
+                failed = true;
+            } finally {
                 absSyncScheduled.remove(id);
                 long after = preferences.getLong("abs-dirty:" + id, 0);
-                if (after > before) scheduleAbsProgress(id);
+                if (!failed && after > before) scheduleAbsProgress(id);
                 else if (after > 0) AbsProgressJob.schedule(app);
-            } catch (Exception ignored) {
-                // Pending marker remains durable; schedule when Android has connectivity.
-                absSyncScheduled.remove(id);
-                AbsProgressJob.schedule(app);
             }
         });
     }
@@ -972,47 +988,66 @@ public final class Store {
     }
 
     private void syncAbsOneLocked(Source source, Feed.Episode ep, boolean pull) throws Exception {
-        long dirty, pos, duration, seen;
+        long dirty, pos, duration, seen, attempted;
         boolean finished;
         synchronized (this) {
+            if (sources.get(source.key) != source) return;
             dirty = preferences.getLong("abs-dirty:" + ep.id, 0);
-            duration = ep.durationMs;
-            pos = Math.min(duration, position(ep.id));
+            duration = AbsProgress.duration(duration(ep.id), ep.durationMs);
+            pos = AbsProgress.position(position(ep.id), duration);
             finished = listened(ep.id);
             seen = preferences.getLong("abs-seen:" + ep.id, 0);
+            attempted = preferences.getLong("abs-attempt:" + ep.id, 0);
         }
         if (dirty == 0 && !pull) return;
         AbsClient client = absClient(source);
         JSONObject remote = client.progress(ep.originalId);
+        if (!AbsProgress.validRemote(remote)) throw new IOException("Invalid audiobook progress response.");
         long serverTime = remote.optLong("lastUpdate", 0);
-        if (AbsProgress.localWins(dirty, seen, serverTime)) {
+        if (serverTime > 0 && serverTime < seen)
+            throw new IOException("Audiobook progress response is stale.");
+        if (dirty > 0 && AbsProgress.acknowledged(remote, pos, duration, finished)) {
+            // Previous request may have succeeded even if its response was lost.
+            confirmAbsProgress(source, ep, client, dirty, serverTime);
+            return;
+        }
+        if (AbsProgress.localWins(dirty, seen, attempted, serverTime)) {
+            long writeTime = AbsProgress.writeTime(dirty, serverTime, attempted);
             synchronized (this) {
-                // A new seek or a disconnected account may have invalidated this queued write
-                // while the GET was on the wire. Never send a known stale position.
-                if (sources.get(source.key) != source
+                if (sources.get(source.key) != source || absClients.get(source.key) != client
                         || preferences.getLong("abs-dirty:" + ep.id, 0) != dirty) return;
+                // Keep the intended timestamp alongside the pending write across a lost response/restart.
+                preferences.edit().putLong("abs-attempt:" + ep.id, writeTime).apply();
             }
-            client.update(ep.originalId, pos, duration, finished);
+            client.update(ep.originalId, pos, duration, finished, remote, writeTime);
             JSONObject acknowledged = client.progress(ep.originalId);
-            synchronized (this) {
-                // The subscription can be removed or replaced while the server replies.
-                if (sources.get(source.key) != source) return;
-                SharedPreferences.Editor edit = preferences.edit();
-                edit.putLong("abs-seen:" + ep.id, acknowledged.optLong("lastUpdate", serverTime));
-                if (preferences.getLong("abs-dirty:" + ep.id, 0) == dirty)
-                    edit.remove("abs-dirty:" + ep.id);
-                edit.apply();
+            if (!AbsProgress.validRemote(acknowledged)
+                    || !AbsProgress.acknowledged(acknowledged, pos, duration, finished)) {
+                // A 200 response is not proof of persistence. Do not lose a queued position.
+                throw new IOException("Audiobookshelf did not confirm the requested progress.");
             }
+            confirmAbsProgress(source, ep, client, dirty, acknowledged.optLong("lastUpdate", serverTime));
         } else {
             synchronized (this) {
-                if (sources.get(source.key) != source
+                if (sources.get(source.key) != source || absClients.get(source.key) != client
                         || preferences.getLong("abs-dirty:" + ep.id, 0) != dirty) return;
                 if (ep.id.equals(syncProtectedId) && !pull) return;
-                if (dirty != 0) preferences.edit().remove("abs-dirty:" + ep.id).apply();
+                if (dirty != 0) preferences.edit().remove("abs-dirty:" + ep.id)
+                        .remove("abs-attempt:" + ep.id).apply();
                 applyAbsProgress(ep, remote);
             }
             changed(true);
         }
+    }
+
+    private synchronized void confirmAbsProgress(Source source, Feed.Episode ep, AbsClient client,
+                                                  long dirty, long serverTime) {
+        if (sources.get(source.key) != source || absClients.get(source.key) != client) return;
+        SharedPreferences.Editor edit = preferences.edit();
+        edit.putLong("abs-seen:" + ep.id, Math.max(serverTime, preferences.getLong("abs-seen:" + ep.id, 0)));
+        if (preferences.getLong("abs-dirty:" + ep.id, 0) == dirty)
+            edit.remove("abs-dirty:" + ep.id);
+        edit.remove("abs-attempt:" + ep.id).apply();
     }
 
     private synchronized boolean hasActiveAbs() {
@@ -1059,13 +1094,16 @@ public final class Store {
                     if (snapshot == null) {
                         continue;
                     }
+                    absProgressLock.lock();
                     try {
                         for (Feed.Episode ep : snapshot.episodes) {
                             if (preferences.contains("abs-dirty:" + ep.id)) {
-                                syncAbsOne(source, ep, false);
+                                try { syncAbsOneLocked(source, ep, false); }
+                                catch (Exception unsent) { AbsProgressJob.schedule(app); }
                             }
                         }
-                        JSONArray progress = absClient(source).progress();
+                        AbsClient client = absClient(source);
+                        JSONArray progress = client.progress();
                         Map<String, JSONObject> remote = new HashMap<>();
                         for (int i = 0; i < progress.length(); i++) {
                             JSONObject item = progress.optJSONObject(i);
@@ -1074,7 +1112,7 @@ public final class Store {
                             }
                         }
                         synchronized (this) {
-                            if (sources.get(source.key) != source) continue;
+                            if (sources.get(source.key) != source || absClients.get(source.key) != client) continue;
                             for (Feed.Episode ep : snapshot.episodes) {
                                 if (!ep.id.equals(syncProtectedId) && !preferences.contains("abs-dirty:" + ep.id)) {
                                     changed |= applyAbsProgress(ep, remote.getOrDefault(ep.originalId, new JSONObject()));
@@ -1083,7 +1121,7 @@ public final class Store {
                         }
                     } catch (Exception ignored) {
                         // Keep the last confirmed snapshot if the server is temporarily unreachable.
-                    }
+                    } finally { absProgressLock.unlock(); }
                 }
                 if (changed) changed(true);
             } finally { absPollQueued.set(false); }
@@ -1446,17 +1484,34 @@ public final class Store {
 
     public synchronized void saveProgress(String id, long time, long duration, boolean completed) {
         if (id == null || id.isEmpty()) return;
+        boolean audiobook = isAudiobook(id);
+        long previous = position(id);
+        boolean wasListened = listened(id);
+        long knownDuration = AbsProgress.duration(duration, duration(id));
+        if (audiobook) time = AbsProgress.position(time, knownDuration);
+        boolean played = completed || wasListened;
         SharedPreferences.Editor ed =
                 preferences.edit().putString("last", id).putLong("pos:" + id, Math.max(0, time));
         if (duration > 0) ed.putLong("duration:" + id, duration);
         if (completed) ed.putBoolean("played:" + id, true);
-        boolean absChanged = isAudiobook(id) && (time != position(id) || (completed && !listened(id)));
+        boolean absChanged = audiobook && (played != wasListened || (!played || completed) && time != previous);
         if (absChanged) ed.putLong("abs-dirty:" + id, Math.max(System.currentTimeMillis(), preferences.getLong("abs-dirty:" + id, 0) + 1));
         ed.apply();
         if (absChanged) scheduleAbsProgress(id);
         if (completed && autoDelete()) removeDownload(id);
-        else if (completed && isAudiobook(id)) changed(true);
+        else if (audiobook && completed) changed(true);
         else changed(false);
+    }
+
+    /** A real, successfully started replay can reopen a finished audiobook. A paused preview cannot. */
+    public synchronized void beginAudiobookReplay(String id, long time, long duration) {
+        if (!AbsProgress.startsReplay(isAudiobook(id), listened(id), time, duration)) return;
+        preferences.edit().putBoolean("played:" + id, false)
+                .putLong("pos:" + id, time).putLong("duration:" + id, duration)
+                .putLong("abs-dirty:" + id, Math.max(System.currentTimeMillis(),
+                        preferences.getLong("abs-dirty:" + id, 0) + 1)).apply();
+        scheduleAbsProgress(id);
+        changed(true);
     }
 
     public synchronized void setListened(String id, boolean yes) {

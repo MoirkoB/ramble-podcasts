@@ -14,6 +14,14 @@ import app.ramblepodcast.data.NewEpisodeNotifications
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import app.ramblepodcast.ui.common.roomyLayout
+import app.ramblepodcast.ui.common.SettingsBackButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -27,6 +35,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -57,15 +68,13 @@ internal fun Welcome(store: Store, modifier: Modifier, busy: Boolean, addAbs: ()
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.SemiBold,
             )
-            Button(onClick = add, enabled = enabled) { Text("Add RSS feed") }
-            OutlinedButton(onClick = addAbs, enabled = enabled) { Text("Add ABS") }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-            ) {
-                OutlinedButton(onClick = imports.restore, enabled = enabled) {
-                    Text("Restore backup")
-                }
-                OutlinedButton(onClick = imports.opml, enabled = enabled) { Text("Import OPML") }
+            SettingsGroup("Add a subscription") {
+                SettingsLink("RSS feed", add, enabled)
+                SettingsLink("Audiobookshelf", addAbs, enabled)
+            }
+            SettingsGroup("Bring your data") {
+                SettingsLink("Restore backup", imports.restore, enabled)
+                SettingsLink("Import OPML", imports.opml, enabled)
             }
             BackupOperationFeedback(operation)
         }
@@ -79,7 +88,7 @@ internal fun FeedDialog(
     close: () -> Unit,
     loadFeed: (String) -> Unit,
 ) {
-    var url by remember { mutableStateOf("") }
+    var url by rememberSaveable { mutableStateOf("") }
     val clipboard = LocalContext.current.getSystemService(ClipboardManager::class.java)
     AlertDialog(
         onDismissRequest = { if (!busy) close() },
@@ -133,75 +142,63 @@ internal fun FeedDialog(
 }
 
 @Composable
+internal fun EpisodeNotificationSetting(store: Store, revision: Int, onEpisodeNotifications: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    val notificationsEnabled = remember(revision) {
+        store.newEpisodeNotifications() && NewEpisodeNotifications.allowed(context)
+    }
+    ListItem(
+        headlineContent = { Text("New episode notifications") },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.toggleable(value = notificationsEnabled, role = Role.Switch,
+            onValueChange = onEpisodeNotifications),
+        trailingContent = { Switch(checked = notificationsEnabled, onCheckedChange = null) },
+    )
+}
+
+@Composable
 internal fun SettingsScreen(
     store: Store,
     modifier: Modifier,
     onPodcasts: () -> Unit,
     onDownloads: () -> Unit,
     onBackup: () -> Unit,
+    onSync: () -> Unit,
+    onUpdates: () -> Unit,
     revision: Int,
     onEpisodeNotifications: (Boolean) -> Unit,
 ) {
-    val context = LocalContext.current
-    val notificationsEnabled = remember(revision) {
-        store.newEpisodeNotifications() && NewEpisodeNotifications.allowed(context)
-    }
-    LazyColumn(
-        modifier,
-        contentPadding = PaddingValues(20.dp),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
+    LazyColumn(modifier, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
-            Section("Subscriptions")
-            ListItem(
-                headlineContent = { Text("Manage Subscriptions") },
-                modifier = Modifier.clickable(role = Role.Button, onClick = onPodcasts),
-            )
-            ListItem(
-                headlineContent = { Text("New episode notifications") },
-                modifier = Modifier.toggleable(
-                    value = notificationsEnabled,
-                    role = Role.Switch,
-                    onValueChange = onEpisodeNotifications,
-                ),
-                trailingContent = { Switch(checked = notificationsEnabled, onCheckedChange = null) },
-            )
+            SettingsGroup("Subscriptions") {
+                SettingsLink("Manage Subscriptions", onPodcasts)
+                EpisodeNotificationSetting(store, revision, onEpisodeNotifications)
+            }
         }
         item {
-            Section("Downloads")
-            ListItem(
-                headlineContent = { Text("Manage Downloads") },
-                modifier = Modifier.clickable(role = Role.Button, onClick = onDownloads),
-            )
-            Setting(
-                "Download new episodes",
-                remember(revision) { store.autoDownload() },
-                store::setAutoDownload,
-            )
-            Setting(
-                "Remove finished episodes",
-                remember(revision) { store.autoDelete() },
-                store::setAutoDelete,
-            )
-            Setting("Wi-Fi only", remember(revision) { store.wifiOnly() }, store::setWifiOnly)
-            Section("Data")
-            ListItem(
-                headlineContent = { Text("Backup and import") },
-                modifier = Modifier.clickable(role = Role.Button, onClick = onBackup),
-            )
-            Text(
-                "${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
-                Modifier.padding(top = 20.dp),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            SettingsGroup("Downloads") {
+                SettingsLink("Manage Downloads", onDownloads)
+                DownloadPreferences(store, revision)
+            }
+        }
+        item {
+            SettingsGroup("Data") {
+                SettingsLink("Backup and import", onBackup)
+                SettingsLink("Sync across phones", onSync)
+            }
+        }
+        item { SettingsGroup("App") { SettingsLink("Updates", onUpdates) } }
+        item {
+            Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
+                Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 
 }
 
 @Composable
-private fun Setting(
+internal fun Setting(
     title: String,
     checked: Boolean,
     toggle: (Boolean) -> Unit,
@@ -210,6 +207,7 @@ private fun Setting(
     var value by remember(checked) { mutableStateOf(checked) }
     ListItem(
         headlineContent = { Text(title) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         supportingContent =
             if (description == null) null
             else {
@@ -235,5 +233,125 @@ private fun Section(label: String) {
         Modifier.padding(top = 16.dp, bottom = 4.dp),
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleSmall,
     )
+}
+
+@Composable
+internal fun DownloadPreferences(store: Store, revision: Int) {
+    Setting("Download new episodes", remember(revision) { store.autoDownload() }, store::setAutoDownload)
+    Setting("Remove finished episodes", remember(revision) { store.autoDelete() }, store::setAutoDelete)
+    Setting("Wi-Fi only", remember(revision) { store.wifiOnly() }, store::setWifiOnly)
+}
+
+@Composable
+private fun SettingsLink(label: String, click: () -> Unit, enabled: Boolean = true) {
+    ListItem(headlineContent = { Text(label) }, colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        trailingContent = { Icon(painterResource(R.drawable.ic_library_next), null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary) },
+        modifier = Modifier.clickable(enabled = enabled, role = Role.Button, onClick = click))
+}
+
+@Composable
+private fun SettingsGroup(label: String, content: @Composable ColumnScope.() -> Unit) {
+    Column {
+        Section(label)
+        Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+            Column(content = content)
+        }
+    }
+}
+
+internal enum class SettingsDestination(val label: String) {
+    SUBSCRIPTIONS("Subscriptions"), DOWNLOADS("Downloads"),
+    BACKUP("Backup and import"), SYNC("Sync across phones"), UPDATES("Updates")
+}
+
+@Composable
+internal fun SettingsHost(
+    store: Store, revision: Int, catalogRevision: Int,
+    subscriptions: List<Store.Subscription>, destination: SettingsDestination?,
+    navigate: (SettingsDestination?) -> Unit, exit: () -> Unit,
+    onAdd: () -> Unit, onAddAbs: () -> Unit,
+    folderError: String, chooseFolder: () -> Unit, useAppStorage: () -> Unit,
+    onEpisodeNotifications: (Boolean) -> Unit,
+) {
+    var locked by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    // SettingsHost exits the library Scaffold. Supply a real themed surface and
+    // foreground, otherwise the split sidebar inherits the activity's window background.
+    Surface(Modifier.fillMaxSize(), color = colors.background, contentColor = colors.onBackground) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            val split = roomyLayout(maxWidth.value, maxHeight.value, LocalDensity.current.fontScale)
+            val current = destination ?: if (split) SettingsDestination.SUBSCRIPTIONS else null
+            // Preserve the initially displayed detail when folding to a compact window.
+            LaunchedEffect(split, destination) {
+                if (split && destination == null) navigate(SettingsDestination.SUBSCRIPTIONS)
+            }
+            val back: () -> Unit = {
+                if (!locked) {
+                    if (split || current == null) exit() else navigate(null)
+                }
+            }
+            BackHandler(onBack = back)
+            Row(Modifier.fillMaxSize().then(if (split) Modifier.windowInsetsPadding(WindowInsets.safeDrawing) else Modifier)) {
+                if (split) {
+                    Surface(Modifier.width(208.dp).fillMaxHeight(), color = colors.surfaceContainerLow,
+                        contentColor = colors.onSurface) {
+                        Column(Modifier.fillMaxSize().padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SettingsBackButton(onClick = back, enabled = !locked)
+                                Text("Settings", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+                            }
+                            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).selectableGroup()) {
+                                SettingsDestination.entries.forEach { item ->
+                                    val active = current == item
+                                    Text(item.label, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+                                        .background(if (active) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                        .selectable(active, enabled = !locked, role = Role.Tab, onClick = { navigate(item) })
+                                        .heightIn(min = 48.dp).padding(14.dp),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (active) colors.onSecondaryContainer else colors.onSurface,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal)
+                                }
+                                Text("Ramble " + BuildConfig.VERSION_NAME, Modifier.padding(14.dp),
+                                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    VerticalDivider()
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    when (current) {
+                        SettingsDestination.SUBSCRIPTIONS -> PodcastManagerScreen(
+                            store, subscriptions, onAdd, onAddAbs, back, split, revision, onEpisodeNotifications)
+                        SettingsDestination.DOWNLOADS -> DownloadManagerScreen(
+                            store, catalogRevision, revision, folderError, chooseFolder, useAppStorage, back, embedded = split)
+                        SettingsDestination.BACKUP -> BackupScreen(store, back, embedded = split, onBusyChange = { locked = it })
+                        SettingsDestination.SYNC -> SyncScreen(back, embedded = split)
+                        SettingsDestination.UPDATES -> UpdateScreen(back, embedded = split)
+                        null -> Scaffold(
+                            topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { SettingsBackButton(back) }) }
+                        ) { padding ->
+                            SettingsScreen(store, Modifier.fillMaxSize().padding(padding),
+                                { navigate(SettingsDestination.SUBSCRIPTIONS) }, { navigate(SettingsDestination.DOWNLOADS) },
+                                { navigate(SettingsDestination.BACKUP) }, { navigate(SettingsDestination.SYNC) },
+                                { navigate(SettingsDestination.UPDATES) }, revision, onEpisodeNotifications)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DisclosureRow(label: String, expanded: Boolean, toggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = toggle)
+        .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" }
+        .heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+        Icon(painterResource(R.drawable.ic_library_down), null, Modifier.rotate(if (expanded) 180f else 0f),
+            tint = MaterialTheme.colorScheme.primary)
+    }
 }

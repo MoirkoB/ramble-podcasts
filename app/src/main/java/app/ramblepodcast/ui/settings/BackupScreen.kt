@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package app.ramblepodcast.ui.settings
 
 import app.ramblepodcast.data.Store
@@ -11,7 +13,14 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,7 +31,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -51,7 +59,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun BackupScreen(store: Store, onClose: () -> Unit) {
+internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean = false, onBusyChange: (Boolean) -> Unit = {}) {
+    var manualExpanded by rememberSaveable { mutableStateOf(true) }
+    var transferExpanded by rememberSaveable { mutableStateOf(false) }
+    var autoExpanded by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val resolver = context.contentResolver
     val automatic = remember(context) { AutomaticBackup(context) }
@@ -128,15 +139,18 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit) {
                     "OPML exported."
                 }
         }
+    SideEffect { onBusyChange(progress != null) }
+    DisposableEffect(Unit) { onDispose { onBusyChange(false) } }
     Scaffold(
+        contentWindowInsets = if (embedded) WindowInsets(0,0,0,0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             Row(
-                Modifier.fillMaxWidth()
+                Modifier.fillMaxWidth().then(if (embedded) Modifier else Modifier.statusBarsPadding())
                     .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SettingsBackButton(onClick = onClose, enabled = progress == null)
-                Text("Backup & import", style = MaterialTheme.typography.titleLarge)
+                if (!embedded) SettingsBackButton(onClick = onClose, enabled = progress == null)
+                Text("Backup and import", Modifier.padding(if (embedded) 12.dp else 0.dp), style = MaterialTheme.typography.titleLarge)
             }
         }
     ) { padding ->
@@ -147,124 +161,137 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit) {
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Ramble backup", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Save subscriptions, listening progress and settings. Downloaded audio isn't included.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                "Choose on-device storage or Google Drive in the file picker.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            Button(
-                enabled = progress == null,
-                onClick = { backupPicker.launch("Ramble-backup.json") },
-            ) {
-                Text("Back up Ramble")
+            BackupGroup("Ramble backup", manualExpanded, { manualExpanded = !manualExpanded }) {
+                if (manualExpanded) {
+                    Text(
+                        "Save subscriptions, listening progress and settings. Downloaded audio isn't included.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Choose on-device storage or Google Drive in the file picker.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = progress == null,
+                        onClick = { backupPicker.launch("Ramble-backup.json") },
+                    ) {
+                        Text("Back up Ramble")
+                    }
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = progress == null, onClick = imports.restore) {
+                        Text("Restore backup")
+                    }
+                }
             }
-            OutlinedButton(enabled = progress == null, onClick = imports.restore) {
-                Text("Restore backup")
-            }
-            HorizontalDivider()
-            Text("Automatic backups", style = MaterialTheme.typography.titleMedium)
-            Text(
-                if (target == null)
-                    "Choose a destination. To use Google Drive, select Drive in the file picker."
-                else if (AutomaticBackup.isDrive(target)) "Destination: Google Drive"
-                else "Destination: selected file",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                "Backup files can contain private subscription links.",
-                style = MaterialTheme.typography.bodySmall,
-            )
-            OutlinedButton(
-                enabled = progress == null,
-                onClick = { automaticPicker.launch("Ramble-auto-backup.json") },
-            ) {
-                Text(if (target == null) "Choose destination" else "Change destination")
-            }
-            if (target != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Off", 1 to "Daily", 7 to "Weekly").forEach { (days, label) ->
-                        FilterChip(
-                            selected = scheduled == days,
+            BackupGroup("Automatic backups", autoExpanded, { autoExpanded = !autoExpanded }) {
+                if (!autoExpanded) {
+                    Text(if (target == null) "No backup destination" else if (scheduled == 0) "Automatic backups off" else "Scheduled",
+                        style = MaterialTheme.typography.bodyMedium)
+                    if (automaticFailed) Text("The last backup failed.", color = MaterialTheme.colorScheme.error)
+                    if (lastBackup > 0) Text("Last saved: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(lastBackup)))
+                }
+                if (autoExpanded) {
+                    Text(
+                        if (target == null)
+                            "Choose a destination. To use Google Drive, select Drive in the file picker."
+                        else if (AutomaticBackup.isDrive(target)) "Destination: Google Drive"
+                        else "Destination: selected file",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        "Backup files can contain private subscription links.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = progress == null,
+                        onClick = { automaticPicker.launch("Ramble-auto-backup.json") },
+                    ) {
+                        Text(if (target == null) "Choose destination" else "Change destination")
+                    }
+                    if (target != null) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(0 to "Off", 1 to "Daily", 7 to "Weekly").forEach { (days, label) ->
+                                FilterChip(
+                                    selected = scheduled == days,
+                                    enabled = progress == null,
+                                    onClick = {
+                                        run(
+                                            "Updating schedule…",
+                                            "Couldn't update the schedule. Try choosing the destination again.",
+                                        ) {
+                                            if (!automatic.configure(days))
+                                                throw IOException("Couldn't schedule backup")
+                                            if (days == 0) "Automatic backups off."
+                                            else "Backup schedule updated."
+                                        }
+                                    },
+                                    label = { Text(label) },
+                                )
+                            }
+                        }
+                        Text(
+                            "Each backup updates the same file. Android may delay scheduled backups.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        if (lastBackup > 0) {
+                            Text(
+                                "Last saved: " +
+                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                                        .format(Date(lastBackup)),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        if (automaticFailed) {
+                            Text(
+                                "The last backup failed. Try again or change the destination.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        OutlinedButton(
                             enabled = progress == null,
                             onClick = {
                                 run(
-                                    "Updating schedule…",
-                                    "Couldn't update the schedule. Try choosing the destination again.",
+                                    "Writing backup…",
+                                    "Couldn't update the backup file. Check the destination.",
                                 ) {
-                                    if (!automatic.configure(days))
-                                        throw IOException("Couldn't schedule backup")
-                                    if (days == 0) "Automatic backups off."
-                                    else "Backup schedule updated."
+                                    automatic.save(store, CancellationSignal(), false)
+                                    "Backup saved."
                                 }
                             },
-                            label = { Text(label) },
-                        )
+                        ) {
+                            Text("Back up now")
+                        }
+                    }
+                    if (automatic.hasRecovery()) {
+                        TextButton(
+                            enabled = progress == null,
+                            onClick = { recoveryPicker.launch("Ramble-recovery.json") },
+                        ) {
+                            Text("Save local recovery copy")
+                        }
                     }
                 }
-                Text(
-                    "Each backup updates the same file. Android may delay scheduled backups.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (lastBackup > 0) {
+            }
+            BackupGroup("Transfer subscriptions", transferExpanded, { transferExpanded = !transferExpanded }) {
+                if (transferExpanded) {
                     Text(
-                        "Last saved: " +
-                            DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                                .format(Date(lastBackup)),
-                        style = MaterialTheme.typography.bodySmall,
+                        "OPML transfers subscriptions only. New imports stay inactive until you turn them on.",
+                        style = MaterialTheme.typography.bodyMedium,
                     )
-                }
-                if (automaticFailed) {
-                    Text(
-                        "The last backup failed. Try again or change the destination.",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                OutlinedButton(
-                    enabled = progress == null,
-                    onClick = {
-                        run(
-                            "Writing backup…",
-                            "Couldn't update the backup file. Check the destination.",
-                        ) {
-                            automatic.save(store, CancellationSignal(), false)
-                            "Backup saved."
-                        }
-                    },
-                ) {
-                    Text("Back up now")
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = progress == null,
+                        onClick = { opmlExportPicker.launch("Ramble-subscriptions.opml") },
+                    ) {
+                        Text("Export OPML")
+                    }
+                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = progress == null, onClick = imports.opml) {
+                        Text("Import OPML")
+                    }
                 }
             }
-            if (automatic.hasRecovery()) {
-                TextButton(
-                    enabled = progress == null,
-                    onClick = { recoveryPicker.launch("Ramble-recovery.json") },
-                ) {
-                    Text("Save local recovery copy")
-                }
-            }
-            HorizontalDivider()
-            ListeningSyncSettings()
-            HorizontalDivider()
-            Text("Move subscriptions between apps", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "OPML transfers subscriptions only. New imports stay inactive until you turn them on.",
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            OutlinedButton(
-                enabled = progress == null,
-                onClick = { opmlExportPicker.launch("Ramble-subscriptions.opml") },
-            ) {
-                Text("Export OPML")
-            }
-            OutlinedButton(enabled = progress == null, onClick = imports.opml) {
-                Text("Import OPML")
-            }
-            HorizontalDivider()
             Text(
                 "Backups and OPML files can contain private subscription links. Keep them somewhere you trust. On a new phone, choose your backup destination and download folder again.",
                 style = MaterialTheme.typography.bodySmall,
@@ -397,4 +424,15 @@ internal fun rememberSubscriptionImport(
         restore = { restorePicker.launch(arrayOf("*/*")) },
         opml = { opmlImportPicker.launch(arrayOf("*/*")) },
     )
+}
+
+@Composable
+private fun BackupGroup(title: String, expanded: Boolean, toggle: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            DisclosureRow(title, expanded, toggle)
+            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        }
+    }
 }

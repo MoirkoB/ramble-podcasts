@@ -35,6 +35,8 @@ internal fun PlayerOverlay(
     detailTravel: Float,
     docked: Boolean,
     miniProgress: Float?,
+    miniSubtitle: String,
+    miniRemaining: String,
     commentPickerVisible: Boolean,
     snack: SnackbarHostState,
     scope: kotlinx.coroutines.CoroutineScope,
@@ -123,6 +125,7 @@ internal fun PlayerOverlay(
                             .clearAndSetSemantics {},
                         onOpen = null,
                         onToggle = null,
+                        subtitle = miniSubtitle, remaining = miniRemaining,
                     )
             }
         }

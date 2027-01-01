@@ -1,6 +1,7 @@
 package app.ramblepodcast.playback;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertArrayEquals;
 
 import org.junit.Test;
 
@@ -10,7 +11,8 @@ public class CarPlaybackSpeedTest {
         assertEquals(1f, CarPlaybackSpeed.next(.75f), 0f);
         assertEquals(1.25f, CarPlaybackSpeed.next(1.1f), 0f);
         assertEquals(1.75f, CarPlaybackSpeed.next(1.5f), 0f);
-        assertEquals(.75f, CarPlaybackSpeed.next(2f), 0f);
+        assertEquals(1f, CarPlaybackSpeed.next(2f), 0f);
+        assertArrayEquals(new float[]{1f, 1.25f, 1.5f, 1.75f, 2f}, PodcastSpeed.presets(), 0f);
     }
 
     @Test

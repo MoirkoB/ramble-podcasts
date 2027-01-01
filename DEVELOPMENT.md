@@ -41,7 +41,7 @@ adb shell am instrument -w -e feed http://10.0.2.2:19879/feed.xml app.ramblepodc
 
 Debug builds allow the local RSS HTTP fixture. RSS addresses require HTTPS in release; ABS HTTP is separately validated for private LAN/Tailscale connections.
 
-Manually check playback, downloads, chapters, scrolling and artwork zoom on the phone. Check folded, unfolded and cover-screen layouts. In Android Auto, verify podcast browsing, seek controls, speed changes and that autoplay stops at a different podcast.
+Manually check playback, downloads, chapters, scrolling and artwork zoom on the phone. Check folded, unfolded and cover-screen layouts, enter and exit horizontal Flex on a Z Flip and Fold without stopping playback, open/close the handle-only details sheet and check that the physical hinge does not cut through the artwork or controls. Vertical half-open book posture must retain the ordinary layout. In Android Auto, verify podcast browsing, seek controls, speed changes and that autoplay stops at a different podcast.
 
 To regenerate the car speed icons, run `python3 tests/generate_car_speed_icons.py`.
 

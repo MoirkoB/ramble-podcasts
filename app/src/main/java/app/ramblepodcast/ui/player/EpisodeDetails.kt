@@ -25,7 +25,6 @@ import androidx.compose.ui.input.pointer.positionChangeIgnoreConsumed
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -34,6 +33,7 @@ internal fun ColumnScope.EpisodeDetails(
     detailsPager: PagerState,
     notesScroll: List<LazyListState>,
     detailsState: AnchoredDraggableState<DetailsAnchor>,
+    chaptersPresent: Boolean,
     enabled: Boolean,
     sliding: Boolean,
     selectTab: (Int) -> Unit,
@@ -66,6 +66,10 @@ internal fun ColumnScope.EpisodeDetails(
                 .then(if (enabled) Modifier else Modifier.clearAndSetSemantics {}),
     ) { page ->
         val scroll = notesScroll[page]
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+        // Leave enough scroll room to align even the final chapter at the top. The final row and
+        // existing chapter actions occupy at least 160dp; do not extend an empty/error page.
+        val bottomSpace = if (page == 1 && chaptersPresent) (maxHeight - 160.dp).coerceAtLeast(24.dp) else 24.dp
         LazyColumn(
             state = scroll,
             modifier =
@@ -78,25 +82,16 @@ internal fun ColumnScope.EpisodeDetails(
                             }
                         else Modifier
                     ),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottomSpace),
         ) {
             if (page == 0) item { description() } else chapters()
+        }
         }
     }
 }
 
 @Composable
-internal fun EpisodeDescription(title: String, published: String?, description: AnnotatedString) {
-    Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-    if (published != null) {
-        Text(
-            published,
-            Modifier.padding(top = 4.dp),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    Spacer(Modifier.height(16.dp))
+internal fun EpisodeDescription(description: AnnotatedString) {
     Text(
         if (description.isBlank()) AnnotatedString("No show notes.") else description,
         style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 25.sp),
@@ -126,8 +121,9 @@ private fun Modifier.pullDownFromNotesTop(
                     scroll.firstVisibleItemScrollOffset,
                     open,
                 )
-            )
+            ) {
                 return@awaitEachGesture
+            }
             val slop = viewConfiguration.touchSlop
             var total = Offset.Zero
             var claimed = false

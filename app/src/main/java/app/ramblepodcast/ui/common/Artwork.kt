@@ -154,10 +154,11 @@ internal fun Art(
     modifier: Modifier,
     alternates: List<String> = emptyList(),
     large: Boolean = false,
+    fit: Boolean = false,
 ) {
-    // List rows are at most 52dp. Decode near their actual pixel size; the full player keeps
+    // List rows are up to 60dp. Decode near their actual pixel size; the full player keeps
     // the cached image and the zoom viewer can still fetch a higher-resolution original.
-    val requestedEdge = if (large) 720 else with(LocalDensity.current) { 52.dp.roundToPx() }
+    val requestedEdge = if (large) 720 else with(LocalDensity.current) { 60.dp.roundToPx() }
     val bitmap = loadArtwork(store, url, alternates, requestedEdge)
     Box(
         modifier
@@ -172,7 +173,7 @@ internal fun Art(
                 painterResource(R.drawable.ic_show),
                 null,
                 Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop,
+                contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
             )
         }
         if (bitmap != null) {
@@ -180,7 +181,7 @@ internal fun Art(
                 bitmap,
                 null,
                 Modifier.fillMaxSize().alpha(artworkAlpha),
-                contentScale = ContentScale.Crop,
+                contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
             )
         }
     }

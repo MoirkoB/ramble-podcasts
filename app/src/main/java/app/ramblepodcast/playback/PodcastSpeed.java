@@ -7,6 +7,9 @@ import java.util.regex.Pattern;
 public final class PodcastSpeed {
     public static final String LEGACY_KEY = "speed";
     public static final float DEFAULT = 1f;
+    private static final float[] PRESETS = {1f, 1.25f, 1.5f, 1.75f, 2f};
+
+    public static float[] presets() { return PRESETS.clone(); }
     private static final Pattern KEY = Pattern.compile("speed:[0-9a-f]{64}");
 
     private PodcastSpeed() {}

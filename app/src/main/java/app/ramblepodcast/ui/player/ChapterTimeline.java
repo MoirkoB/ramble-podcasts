@@ -22,6 +22,12 @@ public final class ChapterTimeline {
         return low - 1;
     }
 
+    /** Lazy list index includes a possible loading/error row, not just chapter indices. */
+    static int openingListIndex(List<Feed.Chapter> chapters, long positionMs, boolean hasHeader) {
+        if (chapters.isEmpty()) return -1;
+        return Math.max(0, currentIndex(chapters, positionMs)) + (hasHeader ? 1 : 0);
+    }
+
     /** Drop the list-only subtopic marker when using a chapter title on the player. */
     static String playerTitle(List<Feed.Chapter> chapters, int index) {
         if (index < 0 || index >= chapters.size()) return "";

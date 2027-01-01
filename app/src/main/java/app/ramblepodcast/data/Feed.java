@@ -45,6 +45,7 @@ public final class Feed {
 
     public static final class Episode {
         public final String id, title, description, artwork, audio, chapters, date, author;
+        public final String seriesName, seriesSequence;
         public final long durationMs, lengthBytes;
         public final List<Chapter> embeddedChapters;
         public final List<String> artworkUrls;
@@ -147,6 +148,15 @@ public final class Feed {
         Episode(String id, String title, String description, String artwork, String audio, String chapters,
                 String date, long durationMs, long lengthBytes, List<Chapter> embeddedChapters,
                 List<String> artworkUrls, String originalId, String author) {
+            this(id, title, description, artwork, audio, chapters, date, durationMs, lengthBytes,
+                    embeddedChapters, artworkUrls, originalId, author, "", "");
+        }
+
+        public Episode(String id, String title, String description, String artwork, String audio, String chapters,
+                String date, long durationMs, long lengthBytes, List<Chapter> embeddedChapters,
+                List<String> artworkUrls, String originalId, String author, String seriesName, String seriesSequence) {
+            this.seriesName = seriesName == null ? "" : seriesName.trim();
+            this.seriesSequence = seriesSequence == null ? "" : seriesSequence.trim();
             this.author = author;
             this.artworkUrls = immutable(artworkUrls);
             this.id = id;

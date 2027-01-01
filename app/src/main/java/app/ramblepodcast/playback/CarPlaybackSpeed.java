@@ -2,7 +2,7 @@ package app.ramblepodcast.playback;
 
 /** Preset cycle and display shared by the Android Auto action and its resource strip. */
 final class CarPlaybackSpeed {
-    private static final float[] PRESETS = {0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f};
+    private static final float[] PRESETS = PodcastSpeed.presets();
     private static final int LOWEST = 50;
     private static final int STEP = 5;
 

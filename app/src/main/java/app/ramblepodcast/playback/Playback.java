@@ -860,7 +860,8 @@ public final class Playback extends MediaBrowserServiceCompat {
                                 || !episode.id.equals(current.id)) return;
                         book = opened;
                         playbackSyncRevision = store.remoteProgressRevision(episode.id);
-                        if (!explicitSeekDuringLoad) positionMs = opened.position;
+                        if (!explicitSeekDuringLoad)
+                            positionMs = wanted && store.listened(episode.id) ? 0 : opened.position;
                         long total = opened.duration;
                         if (positionMs >= total) positionMs = explicitSeekDuringLoad ? Math.max(0, total - 1) : 0;
                         prepareBookTrack(positionMs);
@@ -999,6 +1000,8 @@ public final class Playback extends MediaBrowserServiceCompat {
             if (!playerRunning) {
                 player.start();
                 playerRunning = true;
+                if (current != null && Store.isAudiobook(current.id))
+                    store.beginAudiobookReplay(current.id, position(), duration());
             }
             applySpeed();
             publish(PlaybackState.STATE_PLAYING, null);

@@ -9,6 +9,7 @@ import app.ramblepodcast.R
 import app.ramblepodcast.data.Feed
 import app.ramblepodcast.data.Store
 import app.ramblepodcast.playback.ListeningProgress
+import app.ramblepodcast.playback.PodcastSpeed
 
 import android.media.session.PlaybackState
 import androidx.compose.foundation.layout.*
@@ -16,7 +17,28 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.res.painterResource
@@ -31,9 +53,13 @@ import androidx.compose.ui.unit.dp
 @Composable
 internal fun SpeedControl(current: Float, onDismiss: () -> Unit, save: (Float) -> Unit) {
     var value by remember { mutableFloatStateOf(current.coerceIn(.75f, 2.5f)) }
-    val presets = listOf(.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f)
+    val presets = remember { PodcastSpeed.presets().toList() }
     AlertDialog(
         onDismissRequest = onDismiss,
+        // Five genuine touch targets fit in one row on ordinary phone and cover
+        // windows. Very narrow windows/large fonts can scroll the same row.
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(.94f),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
         title = { Text("Playback speed") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -48,14 +74,34 @@ internal fun SpeedControl(current: Float, onDismiss: () -> Unit, save: (Float) -
                     Text("0.75×", style = MaterialTheme.typography.labelSmall)
                     Text("2.50×", style = MaterialTheme.typography.labelSmall)
                 }
-                presets.chunked(3).forEach { group ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        group.forEach { step ->
-                            FilterChip(
-                                selected = kotlin.math.abs(value - step) < .02f,
-                                onClick = { value = step },
-                                label = { Text(speedLabel(step) + "×") },
-                            )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 3.dp
+                    val minimumCell = maxOf(48.dp,
+                        (38f * LocalDensity.current.fontScale + 10f).dp)
+                    val rowWidth = maxOf(maxWidth, minimumCell * presets.size + gap * (presets.size - 1))
+                    val cellWidth = (rowWidth - gap * (presets.size - 1)) / presets.size
+                    Row(
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                            .width(rowWidth).selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        presets.forEach { step ->
+                            val selected = kotlin.math.abs(value - step) < .02f
+                            val colors = MaterialTheme.colorScheme
+                            Surface(
+                                modifier = Modifier.width(cellWidth).heightIn(min = 48.dp)
+                                    .selectable(selected, role = Role.RadioButton, onClick = { value = step }),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) colors.secondaryContainer else Color.Transparent,
+                                contentColor = if (selected) colors.onSecondaryContainer else colors.onSurface,
+                                border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
+                            ) {
+                                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(speedLabel(step) + "×", maxLines = 1,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+                                }
+                            }
                         }
                     }
                 }
@@ -67,8 +113,14 @@ internal fun SpeedControl(current: Float, onDismiss: () -> Unit, save: (Float) -
 }
 
 @Composable
-internal fun CollapsePlayerButton(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
-    IconButton(onClick = onCollapse, modifier = modifier.size(48.dp)) {
+internal fun CollapsePlayerButton(
+    onCollapse: () -> Unit, modifier: Modifier = Modifier, coverStyle: Boolean = false,
+) {
+    if (coverStyle) {
+        FilledTonalIconButton(onClick = onCollapse, modifier = modifier.size(48.dp)) {
+            Icon(painterResource(R.drawable.ic_player_collapse), contentDescription = "Collapse player")
+        }
+    } else IconButton(onClick = onCollapse, modifier = modifier.size(48.dp)) {
         Icon(painterResource(R.drawable.ic_player_collapse), contentDescription = "Collapse player")
     }
 }
@@ -86,9 +138,12 @@ internal fun PlayerPanel(
     playingNow: Boolean,
     selectedSpeed: Float,
     chapterMarkers: List<Float>,
+    previewChapter: String,
     onDrag: (Float) -> Unit,
     onSeek: () -> Unit,
     compact: Boolean,
+    denseTransport: Boolean = false,
+    coverThumb: Boolean = false,
 ) {
     val duration = seekRange.durationMs()
     val actualSpeed =
@@ -103,17 +158,30 @@ internal fun PlayerPanel(
     ) {
         if (duration > 0) {
             val enabled = player.controller != null
-            Slider(
-                value = if (dragging) drag else seekRange.fraction(position),
-                onValueChange = onDrag,
-                onValueChangeFinished = onSeek,
-                enabled = enabled,
-                modifier = Modifier.fillMaxWidth().semantics {
-                    contentDescription =
-                        if (seekRange.chapterIndex >= 0) "Chapter progress" else "Playback progress"
-                },
-                track = { sliderState -> ChapterSeekTrack(sliderState, chapterMarkers, enabled) },
-            )
+            Box(Modifier.fillMaxWidth()) {
+                Slider(
+                    value = if (dragging) drag else seekRange.fraction(position),
+                    onValueChange = onDrag,
+                    onValueChangeFinished = onSeek,
+                    enabled = enabled,
+                    modifier = Modifier.fillMaxWidth().semantics {
+                        contentDescription =
+                            if (seekRange.chapterIndex >= 0) "Chapter progress" else "Playback progress"
+                    },
+                    thumb = {
+                        Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                            val ink = MaterialTheme.colorScheme.primary
+                            Box(Modifier.size(if (dragging) 18.dp else 14.dp)
+                                .background(ink.copy(alpha = if (enabled) 1f else .38f), CircleShape))
+                        }
+                    },
+                    track = { sliderState -> ChapterSeekTrack(sliderState, chapterMarkers, enabled) },
+                )
+                if (dragging) {
+                    val time = clock(seekRange.elapsedMs(seekRange.absolutePosition(drag)))
+                    SeekBubble(drag, if (previewChapter.isBlank()) time else "$time · $previewChapter")
+                }
+            }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 5.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -133,18 +201,14 @@ internal fun PlayerPanel(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TextButton(
-                onClick = { player.controller?.transportControls?.rewind() },
-                enabled = isCurrent,
-            ) {
-                Icon(painterResource(android.R.drawable.ic_media_rew), null, Modifier.size(20.dp))
-                Spacer(Modifier.width(5.dp))
-                Text("−15s")
+            SkipControl(false, isCurrent, denseTransport, coverThumb) {
+                player.controller?.transportControls?.rewind()
             }
             FilledIconButton(
+                shape = RoundedCornerShape(24),
                 onClick = { if (isCurrent) player.toggle() else player.play(ep) },
                 enabled = player.controller != null,
-                modifier = Modifier.size(if (compact) 54.dp else 68.dp),
+                modifier = Modifier.size(if (coverThumb) 58.dp else if (denseTransport) 48.dp else if (compact) 54.dp else 68.dp),
             ) {
                 Icon(
                     painterResource(
@@ -154,14 +218,60 @@ internal fun PlayerPanel(
                     modifier = Modifier.size(30.dp),
                 )
             }
-            TextButton(
-                onClick = { player.controller?.transportControls?.fastForward() },
-                enabled = isCurrent,
-            ) {
-                Text("+30s")
-                Spacer(Modifier.width(5.dp))
-                Icon(painterResource(android.R.drawable.ic_media_ff), null, Modifier.size(20.dp))
+            SkipControl(true, isCurrent, denseTransport, coverThumb) {
+                player.controller?.transportControls?.fastForward()
             }
+        }
+    }
+}
+
+@Composable
+private fun SkipControl(forward: Boolean, enabled: Boolean, dense: Boolean, coverThumb: Boolean, action: () -> Unit) {
+    val seconds = if (forward) 30 else 15
+    val label = if (forward) "Forward 30 seconds" else "Back 15 seconds"
+    val ink = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f)
+    IconButton(onClick = action, enabled = enabled,
+        modifier = Modifier.size(if (dense) 48.dp else 56.dp)
+            .then(if (coverThumb) Modifier.background(MaterialTheme.colorScheme.secondaryContainer, CircleShape) else Modifier)
+            .semantics { contentDescription = label }) {
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(if (dense) 32.dp else 38.dp)) {
+                val sign = if (forward) 1f else -1f
+                val weight = 2.dp.toPx()
+                val radius = size.width * .42f
+                val tip = Offset(center.x, center.y - radius)
+                drawArc(ink, -90f, -sign * 260f, false,
+                    topLeft = Offset(center.x - radius, tip.y),
+                    size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
+                    style = Stroke(weight, cap = StrokeCap.Round))
+                for (dy in listOf(-1f, 1f)) {
+                    drawLine(ink, tip, tip + Offset(-sign * 4.dp.toPx(), dy * 2.5.dp.toPx()),
+                        weight, StrokeCap.Round)
+                }
+            }
+            Text(seconds.toString(), Modifier.clearAndSetSemantics {}, color = ink,
+                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun SeekBubble(fraction: Float, label: String) {
+    val provider = object : PopupPositionProvider {
+        override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize,
+            layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+            val f = if (layoutDirection == LayoutDirection.Rtl) 1f - fraction else fraction
+            val x = anchorBounds.left + (anchorBounds.width * f).roundToInt() - popupContentSize.width / 2
+            val y = anchorBounds.top - popupContentSize.height
+            return IntOffset(x.coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0)),
+                y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
+        }
+    }
+    Popup(popupPositionProvider = provider) {
+        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer) {
+            Text(label, Modifier.widthIn(max = 300.dp).padding(horizontal = 12.dp, vertical = 6.dp),
+                style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -169,49 +279,36 @@ internal fun PlayerPanel(
 @Composable
 private fun ChapterSeekTrack(state: SliderState, chapters: List<Float>, enabled: Boolean) {
     val colors = MaterialTheme.colorScheme
-    val pastMark =
-        if (enabled) colors.onPrimary.copy(alpha = .78f) else colors.onSurface.copy(alpha = .34f)
-    val upcomingMark = if (enabled) colors.onSurfaceVariant.copy(alpha = .82f) else pastMark
-    val markerLayer =
-        if (chapters.isEmpty()) Modifier
-        else
-            Modifier.drawWithCache {
-                val stroke = 1.4.dp.toPx()
-                val spacing = 4.dp.toPx()
-                val endpointMargin = 2.dp.toPx()
-                val y = size.height / 2
-                val halfTick = size.height * .25f
-                val rtl = layoutDirection == LayoutDirection.Rtl
-                var previous = -spacing
-                val marks =
-                    chapters.mapNotNull { fraction ->
-                        val offset = fraction * size.width
-                        if (
-                            offset < endpointMargin ||
-                                offset > size.width - endpointMargin ||
-                                offset - previous < spacing
-                        )
-                            null
-                        else {
-                            previous = offset
-                            fraction to if (rtl) size.width - offset else offset
-                        }
-                    }
-                onDrawWithContent {
-                    drawContent()
-                    val position = state.value
-                    for ((fraction, x) in marks) {
-                        drawLine(
-                            if (fraction <= position) pastMark else upcomingMark,
-                            Offset(x, y - halfTick),
-                            Offset(x, y + halfTick),
-                            stroke,
-                            StrokeCap.Round,
-                        )
-                    }
-                }
-            }
-    SliderDefaults.Track(sliderState = state, modifier = markerLayer, enabled = enabled)
+    val active = if (enabled) colors.primary else colors.onSurface.copy(alpha = .38f)
+    val inactive = colors.primary.copy(alpha = if (enabled) .30f else .12f)
+    Canvas(Modifier.fillMaxWidth().height(6.dp)) {
+        val width = size.width
+        val played = state.value.coerceIn(0f, 1f) * width
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        val margins = TimelineSpacing.gap(width, density, chapters.size)
+        val marginsForCorners = margins * .65f
+        fun part(start: Float, end: Float, filled: Boolean) {
+            if (end <= start) return
+            val rounding = minOf(size.height / 2, (end - start) / 2,
+                if (chapters.isEmpty()) size.height / 2 else marginsForCorners)
+            drawRoundRect(if (filled) active else inactive,
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(rounding, rounding),
+                topLeft = Offset(if (rtl) width - end else start, 0f),
+                size = androidx.compose.ui.geometry.Size(end - start, size.height))
+        }
+        var start = 0f
+        // Suppress subpixel divisions without changing chapter navigation or seek times.
+        for (marker in chapters) {
+            val x = marker * width
+            if (x - start < margins + 1f || width - x < margins + 1f) continue
+            val end = x - margins / 2
+            part(start, minOf(end, played), true)
+            part(maxOf(start, played), end, false)
+            start = x + margins / 2
+        }
+        part(start, played, true)
+        part(maxOf(start, played), width, false)
+    }
 }
 
 @Composable
@@ -225,6 +322,7 @@ internal fun PlayerTopActions(
     onSwap: (() -> Unit)? = null,
     downloadable: Boolean = true,
     downloadProgress: Float? = null,
+    coverStyle: Boolean = false,
 ) {
     Row(
         modifier = modifier.height(48.dp),
@@ -237,30 +335,29 @@ internal fun PlayerTopActions(
             }
         }
         val rate = speedLabel(selectedSpeed) + "×"
-        TextButton(
-            onClick = onSpeed,
-            modifier =
-                Modifier.heightIn(min = 48.dp).semantics {
-                    contentDescription = "Playback speed: $rate"
-                },
-            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_player_speed),
-                contentDescription = null,
-                modifier = Modifier.size(21.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                rate,
-                Modifier.clearAndSetSemantics {},
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-            )
+        val speedModifier = Modifier.heightIn(min = 48.dp).semantics {
+            contentDescription = "Playback speed: $rate"
         }
+        val speedContent: @Composable RowScope.() -> Unit = {
+            Icon(painterResource(R.drawable.ic_player_speed), contentDescription = null,
+                modifier = Modifier.size(21.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(rate, Modifier.clearAndSetSemantics {}, style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold)
+        }
+        if (coverStyle) FilledTonalButton(
+            onClick = onSpeed, modifier = speedModifier,
+            colors = ButtonDefaults.filledTonalButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            content = speedContent,
+        ) else TextButton(
+            onClick = onSpeed, modifier = speedModifier,
+            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+            content = speedContent,
+        )
         if (downloadable) {
             if (status == Store.PENDING) {
-                DownloadProgressAction(downloadProgress, onRemove)
+                DownloadProgressAction(downloadProgress, onRemove, coverStyle)
             } else {
                 PlayerAction(
                     when (status) {
@@ -275,6 +372,7 @@ internal fun PlayerTopActions(
                     },
                     status == Store.DOWNLOADED,
                     if (status == Store.DOWNLOADED) onRemove else onDownload,
+                    coverStyle = coverStyle,
                 )
             }
         }
@@ -282,7 +380,7 @@ internal fun PlayerTopActions(
 }
 
 @Composable
-private fun DownloadProgressAction(progress: Float?, onCancel: () -> Unit) {
+private fun DownloadProgressAction(progress: Float?, onCancel: () -> Unit, coverStyle: Boolean) {
     val colors = MaterialTheme.colorScheme
     val ring = Modifier.size(32.dp).clearAndSetSemantics {}
     TooltipBox(
@@ -292,7 +390,9 @@ private fun DownloadProgressAction(progress: Float?, onCancel: () -> Unit) {
     ) {
         IconButton(
             onClick = onCancel,
-            modifier = Modifier.size(48.dp).semantics {
+            modifier = Modifier.size(48.dp)
+                .then(if (coverStyle) Modifier.background(colors.secondaryContainer, CircleShape) else Modifier)
+                .semantics {
                 stateDescription =
                     if (progress == null) "Download in progress"
                     else "${(progress * 100).toInt()}% downloaded"
@@ -333,13 +433,19 @@ internal fun PlayerAction(
     active: Boolean,
     action: () -> Unit,
     enabled: Boolean = true,
+    coverStyle: Boolean = false,
 ) {
     TooltipBox(
         positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } },
         state = rememberTooltipState(),
     ) {
-        if (active)
+        if (coverStyle)
+            FilledTonalIconButton(onClick = action, enabled = enabled,
+                colors = IconButtonDefaults.filledTonalIconButtonColors(contentColor = MaterialTheme.colorScheme.primary)) {
+                Icon(painterResource(icon), contentDescription = label)
+            }
+        else if (active)
             FilledTonalIconButton(onClick = action, enabled = enabled) {
                 Icon(painterResource(icon), contentDescription = label)
             }

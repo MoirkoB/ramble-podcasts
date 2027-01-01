@@ -1,6 +1,7 @@
 package app.ramblepodcast.playback;
 
 import app.ramblepodcast.data.EpisodeDates;
+import app.ramblepodcast.data.AudiobookOrder;
 import app.ramblepodcast.data.Feed;
 
 import java.util.ArrayList;
@@ -64,14 +65,15 @@ public final class PlaybackOrder {
     }
 
     public static List<Feed.Episode> oldestFirst(List<Feed.Episode> episodes) {
-        List<Feed.Episode> ordered = new ArrayList<>(episodes);
+        List<Feed.Episode> ordered = new ArrayList<>(), books = new ArrayList<>();
+        for (Feed.Episode episode : episodes) {
+            if (episode.id.startsWith("abs:")) books.add(episode);
+            else ordered.add(episode);
+        }
         EpisodeDates.sort(ordered, true);
-        // Podcasts keep chronological order; audiobook candidates are grouped by length.
-        ordered.sort((a, b) -> {
-            boolean left = a.id.startsWith("abs:"), right = b.id.startsWith("abs:");
-            if (left != right) return left ? 1 : -1;
-            return left ? Long.compare(a.durationMs, b.durationMs) : 0;
-        });
+        AudiobookOrder.sort(books);
+        // Keep the existing podcast-before-audiobook grouping in the combined library.
+        ordered.addAll(books);
         return ordered;
     }
 

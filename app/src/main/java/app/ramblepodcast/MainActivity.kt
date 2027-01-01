@@ -11,6 +11,13 @@ import app.ramblepodcast.ui.common.PodcastTheme
 import app.ramblepodcast.ui.library.LibraryScreen
 import app.ramblepodcast.ui.player.ChapterPicker
 import app.ramblepodcast.ui.player.PhonePlayback
+import app.ramblepodcast.ui.player.BookFold
+import app.ramblepodcast.ui.player.LocalBookFold
+import app.ramblepodcast.ui.player.LocalTabletopFold
+import app.ramblepodcast.ui.player.TabletopFold
+import androidx.window.layout.WindowInfoTracker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collect
 
 import android.Manifest
 import android.app.NotificationManager
@@ -41,6 +48,9 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
     private lateinit var store: Store
     private var absProgressPoll: Job? = null
+    private var postureJob: Job? = null
+    private var tabletopFold by mutableStateOf<TabletopFold?>(null)
+    private var bookFold by mutableStateOf<BookFold?>(null)
     private lateinit var player: PhonePlayback
     private var revision by mutableIntStateOf(0)
     private var catalogRevision by mutableIntStateOf(0)
@@ -203,28 +213,32 @@ class MainActivity : ComponentActivity() {
         setContent {
             var podcastKey by rememberSaveable { mutableStateOf<String?>(null) }
             val subscriptions = remember(revision) { store.subscriptions() }
-            val cover =
-                remember(podcastKey, subscriptions) {
-                    PodcastThemeArtwork.choose(subscriptions, podcastKey)
-                }
+            // The browsing library uses its selected subscription (or Ramble's
+            // original palette for the combined feed). The episode player and dock
+            // independently derive their accent from the actual episode artwork.
+            val cover = remember(podcastKey, subscriptions) {
+                PodcastThemeArtwork.choose(subscriptions, podcastKey)
+            }
             PodcastTheme(store, cover) {
-                LibraryScreen(
-                    store = store,
-                    player = player,
-                    revision = revision,
-                    catalogRevision = catalogRevision,
-                    podcastKey = podcastKey,
-                    onPodcastSelected = { podcastKey = it },
-                    subscriptions = subscriptions,
-                    chapterPicker = chapterPicker,
-                    chapterImportRevision = chapterImportRevision,
-                    folderError = folderError,
-                    chooseFolder = ::chooseFolder,
-                    useAppStorage = ::useAppStorage,
-                    onDownload = ::queueDownload,
-                    notificationOpenRequest = notificationOpenRequest,
-                    onEpisodeNotifications = ::setEpisodeNotifications,
-                )
+                CompositionLocalProvider(LocalTabletopFold provides tabletopFold, LocalBookFold provides bookFold) {
+                    LibraryScreen(
+                        store = store,
+                        player = player,
+                        revision = revision,
+                        catalogRevision = catalogRevision,
+                        podcastKey = podcastKey,
+                        onPodcastSelected = { podcastKey = it },
+                        subscriptions = subscriptions,
+                        chapterPicker = chapterPicker,
+                        chapterImportRevision = chapterImportRevision,
+                        folderError = folderError,
+                        chooseFolder = ::chooseFolder,
+                        useAppStorage = ::useAppStorage,
+                        onDownload = ::queueDownload,
+                        notificationOpenRequest = notificationOpenRequest,
+                        onEpisodeNotifications = ::setEpisodeNotifications,
+                    )
+                }
             }
         }
         JobSchedules.restore(this)
@@ -244,6 +258,7 @@ class MainActivity : ComponentActivity() {
         refreshOnLaunchIfReady()
         store.refreshAudiobooks()
         store.refreshAbsProgress()
+        app.ramblepodcast.ui.settings.RambleUpdater.check(this,false)
     }
 
     override fun onStart() {
@@ -258,6 +273,22 @@ class MainActivity : ComponentActivity() {
         catalogRevision++
         chapterImportRevision = store.chapterImportGeneration()
         player.connect()
+        postureJob?.cancel()
+        postureJob = lifecycleScope.launch {
+            try {
+                WindowInfoTracker.getOrCreate(this@MainActivity)
+                    .windowLayoutInfo(this@MainActivity).collect { layout ->
+                        tabletopFold = TabletopFold.from(layout)
+                        bookFold = BookFold.from(layout)
+                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Unsupported devices keep the ordinary layout.
+                tabletopFold = null
+                bookFold = null
+            }
+        }
         ListeningSyncJob.configure(this)
         ListeningSync.get(this).kick(null)
         absProgressPoll = lifecycleScope.launch {
@@ -269,6 +300,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        postureJob?.cancel()
+        postureJob = null
         absProgressPoll?.cancel()
         absProgressPoll = null
         player.disconnect()

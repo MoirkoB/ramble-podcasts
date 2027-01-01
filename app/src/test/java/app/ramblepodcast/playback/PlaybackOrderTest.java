@@ -12,20 +12,35 @@ import java.util.function.Function;
 
 public final class PlaybackOrderTest {
     @Test
-    public void audiobooksUseLengthAndCompletionWhilePodcastsRemainChronological() {
-        Feed.Episode longBook = new Feed.Episode("abs:long", "Long", "", "", "", "", "", 20000, List.of());
-        Feed.Episode shortBook = new Feed.Episode("abs:short", "Short", "", "", "", "", "", 5000, List.of());
-        Feed.Episode finished = new Feed.Episode("abs:finished", "Finished", "", "", "", "", "", 1000, List.of());
+    public void audiobooksUseSeriesNameAndNumericSequenceWhilePodcastsRemainChronological() {
+        Feed.Episode vol10 = book("ten", "Sword Art Online", "10", "Sword Art Online Vol. 10", "2010-01-01T00:00:00Z");
+        Feed.Episode vol5 = book("five", "Sword Art Online", "5", "Sword Art Online Vol. 05", "2022-01-01T00:00:00Z");
+        Feed.Episode vol6 = book("six", "sword art online", "6", "Sword Art Online Vol. 06", "2020-01-01T00:00:00Z");
+        Feed.Episode vol55 = book("five-half", "Sword Art Online", "5.5", "Sword Art Online Special", "");
+        Feed.Episode unknown = book("unknown", "Sword Art Online", "", "An Unnumbered Companion", "");
+        Feed.Episode invalid = book("invalid", "Sword Art Online", "Bonus", "Bonus Book", "");
+        Feed.Episode standalone = book("standalone", "", "", "A Standalone Book", "2025-01-01T00:00:00Z");
+        Feed.Episode anotherSeries = book("commander", "The Last Horizon", "2", "The Commander", "2005-01-01T00:00:00Z");
+        Feed.Episode finished = book("finished", "Sword Art Online", "4", "Sword Art Online Vol. 04", "");
         Feed.Episode later = episode("later", "2025-03-01T00:00:00Z");
         Feed.Episode earlier = episode("earlier", "2025-01-01T00:00:00Z");
-        List<Feed.Episode> input = List.of(longBook, later, finished, shortBook, earlier);
+        List<Feed.Episode> input = List.of(vol10, vol6, vol5, anotherSeries, unknown, later,
+                finished, vol55, invalid, earlier, standalone);
         Function<String,String> owner = id -> id.startsWith("abs:") ? "book-source" : "rss-source";
-        assertEquals(List.of(shortBook,longBook),
-                PlaybackOrder.visibleEpisodes(input,"book-source",owner,id -> id.equals("abs:finished")));
-        assertEquals(List.of(earlier,later,shortBook,longBook),
-                PlaybackOrder.visibleEpisodes(input,null,owner,id -> id.equals("abs:finished")));
+        List<Feed.Episode> expected = List.of(standalone, vol5, vol55, vol6, vol10, unknown, invalid, anotherSeries);
+        assertEquals(expected, PlaybackOrder.visibleEpisodes(input,"book-source",owner,id -> id.equals("abs:finished")));
+        List<Feed.Episode> mixed = new java.util.ArrayList<>(List.of(earlier,later));
+        mixed.addAll(expected);
+        assertEquals(mixed, PlaybackOrder.visibleEpisodes(input,null,owner,id -> id.equals("abs:finished")));
+        // The mixed input is untouched and both playback navigation routes share the same ordered IDs.
+        assertEquals(vol10, input.get(0));
         String id = "abs:" + "a".repeat(64);
         assertEquals(id, PlaybackOrder.episodeId(PlaybackOrder.carMediaId("show:"+"b".repeat(64),id)));
+    }
+
+    private static Feed.Episode book(String id, String series, String sequence, String title, String release) {
+        return new Feed.Episode("abs:" + id, title, "", "", "", "", release, 5000,
+                -1, List.of(), List.of(), id, "Author", series, sequence);
     }
 
     @Test

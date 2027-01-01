@@ -30,4 +30,21 @@ public final class ArtworkHueTest {
         assertNull(ArtworkHue.choose(pixels));
         assertNull(ArtworkHue.choose(new int[0]));
     }
+    @Test
+    public void darkMutedGreenCoverUsesGreenInsteadOfFallback() {
+        int[] pixels = new int[1024];
+        Arrays.fill(pixels, 0, 900, 0xff181818);
+        Arrays.fill(pixels, 900, 996, 0xff344139);
+        Arrays.fill(pixels, 996, 1024, 0xff625a66);
+        Float hue = ArtworkHue.choose(pixels);
+        assertNotNull(hue);
+        assertTrue(hue >= 110 && hue <= 165);
+    }
+
+    @Test
+    public void faintCompressionNoiseDoesNotColourGrayscaleArtwork() {
+        int[] pixels = new int[1024];
+        Arrays.fill(pixels, 0xff5d5e5c);
+        assertNull(ArtworkHue.choose(pixels));
+    }
 }

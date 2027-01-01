@@ -8,6 +8,16 @@ import org.junit.Test;
 
 public final class ListeningProgressTest {
     @Test
+    public void wholeBookTenthsDoNotResetAtChapterBoundaries() {
+        assertEquals(359, ListeningProgress.percentageTenths(3590,10000,false));
+        assertEquals(999, ListeningProgress.percentageTenths(99999,100000,false));
+        assertEquals(1000, ListeningProgress.percentageTenths(100000,100000,false));
+        assertEquals(1000, ListeningProgress.percentageTenths(0,0,true));
+        assertEquals(-1, ListeningProgress.percentageTenths(200,0,false));
+        assertEquals(0, ListeningProgress.percentageTenths(-1000,100000,false));
+    }
+
+    @Test
     public void wholeBookPercentageIsClampedAndDoesNotRoundUpToCompletion() {
         assertEquals(37, ListeningProgress.percentage(37_500, 100_000, false));
         assertEquals(99, ListeningProgress.percentage(99_999, 100_000, false));

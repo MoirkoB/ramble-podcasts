@@ -97,6 +97,9 @@ final class AbsDownloads {
                             .put("remote", ep.originalId)
                             .put("title", ep.title)
                             .put("author", ep.author)
+                            .put("date", ep.date)
+                            .put("seriesName", ep.seriesName)
+                            .put("seriesSequence", ep.seriesSequence)
                             .put("description", ep.description)
                             .put("artwork", ep.artwork)
                             .put("duration", ep.durationMs)
@@ -241,13 +244,15 @@ final class AbsDownloads {
                                 art,
                                 "",
                                 "",
-                                "",
+                                row.optString("date", ""),
                                 row.getLong("duration"),
                                 row.optLong("size", -1),
                                 Collections.emptyList(),
                                 Collections.singletonList(art),
                                 row.getString("remote"),
-                                row.optString("author")));
+                                row.optString("author"),
+                                row.optString("seriesName", ""),
+                                row.optString("seriesSequence", "")));
             } catch (Exception ignored) {
             }
         }

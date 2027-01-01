@@ -113,7 +113,8 @@ public final class PlaybackSmoke extends Instrumentation {
         try {
             await(
                     () ->
-                            welcomeAction("Add RSS feed") != null
+                            welcomeAction("RSS feed") != null
+                                    && welcomeAction("Audiobookshelf") != null
                                     && welcomeAction("Restore backup") != null
                                     && welcomeAction("Import OPML") != null,
                     5000,

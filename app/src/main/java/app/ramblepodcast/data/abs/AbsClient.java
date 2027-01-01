@@ -290,6 +290,69 @@ public final class AbsClient {
         return authorized("GET", "/api/items/" + id(book) + "/cover?width=720", null, 12 << 20);
     }
 
+    /** Publication order uses ABS metadata, never the date a book was added to the server.
+     * A year-only release sorts at the start of that year; unknown releases remain undated.
+     */
+    static String releaseDate(JSONObject metadata) {
+        String date = metadata.isNull("publishedDate") ? "" : metadata.optString("publishedDate", "").trim();
+        if (!date.isEmpty()) {
+            try { return java.time.LocalDate.parse(date).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString(); }
+            catch (java.time.DateTimeException ignored) {}
+            try { return java.time.OffsetDateTime.parse(date).toInstant().toString(); }
+            catch (java.time.DateTimeException ignored) {}
+        }
+        String year = metadata.isNull("publishedYear") ? "" : metadata.optString("publishedYear", "").trim();
+        if (year.matches("[0-9]{4}") && !year.equals("0000")) {
+            return java.time.Year.parse(year).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString();
+        }
+        return "";
+    }
+
+    private static final class SeriesInfo {
+        final String name, sequence;
+        SeriesInfo(String name, String sequence) { this.name = name; this.sequence = sequence; }
+    }
+
+    private static String text(JSONObject value, String key) {
+        return value.isNull(key) ? "" : value.optString(key, "").trim();
+    }
+
+    // Expanded ABS metadata returns an ordered array of series memberships. A book appears
+    // once in Ramble, under its first listed series, even if it belongs to multiple series.
+    private static SeriesInfo structuredSeries(JSONObject metadata) {
+        if (metadata == null) return null;
+        JSONArray series = metadata.optJSONArray("series");
+        if (series == null) return null;
+        for (int i = 0; i < series.length(); i++) {
+            JSONObject entry = series.optJSONObject(i);
+            if (entry == null || text(entry, "name").isEmpty()) continue;
+            return new SeriesInfo(text(entry, "name"), text(entry, "sequence"));
+        }
+        return new SeriesInfo("", "");
+    }
+
+    private SeriesInfo seriesInfo(JSONObject metadata, String bookId) {
+        SeriesInfo structured = structuredSeries(metadata);
+        if (structured != null) return structured;
+        // ABS's minified response uses "Series name #sequence" for one series, and
+        // comma-joins multiple memberships. Do not split names containing commas blindly.
+        String label = text(metadata, "seriesName");
+        if (label.isEmpty()) return new SeriesInfo("", "");
+        int separator = label.lastIndexOf(" #");
+        if (!label.contains(",") && separator > 0) {
+            String sequence = label.substring(separator + 2).trim();
+            if (sequence.matches("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)"))
+                return new SeriesInfo(label.substring(0, separator).trim(), sequence);
+        }
+        // Only ambiguous or unnumbered minified labels need an expanded item lookup.
+        // Failure of optional metadata must not discard the book or the rest of the library.
+        try {
+            structured = structuredSeries(detail(bookId).optJSONObject("metadata"));
+            if (structured != null) return structured;
+        } catch (Exception ignored) {}
+        return label.contains(",") ? new SeriesInfo("", "") : new SeriesInfo(label, "");
+    }
+
     /** All accessible audio book libraries, paged. Pure ebook items are omitted. */
     public JSONArray books() throws Exception {
         JSONArray result = new JSONArray();
@@ -320,9 +383,11 @@ public final class AbsClient {
                     if (duration <= 0
                             || item.optBoolean("isMissing")
                             || item.optBoolean("isInvalid")) continue;
+                    String bookId = id(item.getString("id"));
+                    SeriesInfo series = seriesInfo(metadata, bookId);
                     result.put(
                             new JSONObject()
-                                    .put("id", id(item.getString("id")))
+                                    .put("id", bookId)
                                     .put(
                                             "title",
                                             metadata.isNull("title")
@@ -339,6 +404,9 @@ public final class AbsClient {
                                             metadata.isNull("description")
                                                     ? ""
                                                     : metadata.optString("description", ""))
+                                    .put("seriesName", series.name)
+                                    .put("seriesSequence", series.sequence)
+                                    .put("date", releaseDate(metadata))
                                     .put("duration", duration)
                                     .put("size", media.optLong("size", -1)));
                 }
@@ -363,19 +431,11 @@ public final class AbsClient {
         }
     }
 
-    public void update(String book, long position, long duration, boolean finished)
-            throws Exception {
-        double fraction = duration <= 0 ? 0 : Math.min(1, (double) position / duration);
-        // Android's HttpURLConnection accepts PATCH on Android, unlike desktop JDK versions.
-        authorized(
-                "PATCH",
-                "/api/me/progress/" + id(book),
-                new JSONObject()
-                        .put("currentTime", position / 1000d)
-                        .put("duration", duration / 1000d)
-                        .put("isFinished", finished)
-                        .put("progress", finished ? 1 : fraction),
-                1 << 20);
+    public void update(String book, long position, long duration, boolean finished,
+                       JSONObject remote, long writeTime) throws Exception {
+        // Only write completion state for an explicit completion/reset, not ordinary position updates.
+        authorized("PATCH", "/api/me/progress/" + id(book),
+                AbsProgress.payload(position, duration, finished, remote, writeTime), 1 << 20);
     }
 
     public JSONObject detail(String book) throws Exception {

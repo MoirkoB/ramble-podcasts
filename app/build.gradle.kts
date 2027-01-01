@@ -12,8 +12,8 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "app.ramblepodcast.playback.PlaybackSmoke"
-        versionCode = 54
-        versionName = "1.7.4"
+        versionCode = 66
+        versionName = "2.0.9"
     }
     buildTypes {
         release {
@@ -31,6 +31,7 @@ dependencies {
     implementation("androidx.media:media:1.7.1")
     implementation("androidx.compose.material3:material3:1.4.0")
     implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.window:window:1.5.1")
     implementation("com.google.android.gms:play-services-auth:21.4.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2")
     testImplementation("junit:junit:4.13.2")

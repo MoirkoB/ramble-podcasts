@@ -14,6 +14,16 @@ public final class ChapterTimelineTest {
     }
 
     @Test
+    public void openingScrollTargetsTheCurrentChapterNotTheFirstOrAStaleIndex() {
+        List<Feed.Chapter> chapters = List.of(at(0), at(3125), at(9000));
+        assertEquals(1, ChapterTimeline.openingListIndex(chapters, 4000, false));
+        assertEquals(2, ChapterTimeline.openingListIndex(chapters, 4000, true));
+        assertEquals(2, ChapterTimeline.openingListIndex(chapters, 100000, false));
+        assertEquals(0, ChapterTimeline.openingListIndex(chapters, 0, false));
+        assertEquals(-1, ChapterTimeline.openingListIndex(List.of(), 0, false));
+    }
+
+    @Test
     public void highlightChangesAtExactBoundariesAndAfterSeekingBack() {
         List<Feed.Chapter> chapters = List.of(at(0), at(3125), at(9000));
         assertEquals(0, ChapterTimeline.currentIndex(chapters, 0));

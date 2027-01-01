@@ -5,6 +5,14 @@ final class ArtworkHue {
     private ArtworkHue() {}
 
     static Float choose(int[] pixels) {
+        // Preserve the established vivid-colour preference. When a dark or muted
+        // cover contains no qualifying vivid subject, allow real chroma to vote
+        // rather than falling back to the app accent.
+        Float vivid = choose(pixels, .20, .14, .24);
+        return vivid != null ? vivid : choose(pixels, .11, .025, .13);
+    }
+
+    private static Float choose(int[] pixels, double minValue, double minChroma, double minSaturation) {
         double[] votes = new double[36], hues = new double[36];
         double weight = 0;
         for (int p : pixels) {
@@ -16,7 +24,7 @@ final class ArtworkHue {
             double max = Math.max(r, Math.max(g, b)),
                     min = Math.min(r, Math.min(g, b)),
                     delta = max - min;
-            if (max < .2 || delta < .14 || delta / max < .24) continue;
+            if (max < minValue || delta < minChroma || delta / max < minSaturation) continue;
             double h =
                     (max == r
                                     ? (g - b) / delta

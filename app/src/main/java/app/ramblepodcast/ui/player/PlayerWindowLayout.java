@@ -10,6 +10,19 @@ final class PlayerWindowLayout {
         return heightDp < 270f || (widthDp < 480f && heightDp < 400f);
     }
 
+    // A nearly square cover display can keep a substantial square cover beside
+    // the seek/transport area; do not activate for the Fold's tall cover display.
+    static boolean useCoverSplit(float widthDp, float heightDp) {
+        return useCompactPlayer(widthDp, heightDp) && widthDp >= 320f && heightDp >= 280f
+                && widthDp >= heightDp * .90f;
+    }
+
+    /** The square cover is never cropped or enlarged to the cost of the controls. */
+    static float coverArtSize(float paneWidthDp, float upperHeightDp) {
+        if (!Float.isFinite(paneWidthDp) || !Float.isFinite(upperHeightDp)) return 0f;
+        return Math.max(0f, Math.min(160f, Math.min(paneWidthDp * .36f, upperHeightDp)));
+    }
+
     static boolean useDualPane(float widthDp, float heightDp) {
         return widthDp >= 600f && heightDp >= 400f;
     }
