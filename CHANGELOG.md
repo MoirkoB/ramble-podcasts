@@ -1,5 +1,9 @@
 # Changes
 
+## 2.0.10
+
+- Replace the App settings category with About, add a GitHub link and remove redundant text from Updates. Keep the existing update checks and installation flow.
+
 ## 2.0.9
 
 - GitHub Releases update checker with daily foreground checks and manual Settings entry; verifies numeric tag, APK version code, package, certificate, file size and available SHA-256. User-confirmed Android installation only.

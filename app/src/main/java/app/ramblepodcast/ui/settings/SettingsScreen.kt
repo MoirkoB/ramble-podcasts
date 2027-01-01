@@ -12,6 +12,11 @@ import app.ramblepodcast.data.Store
 import app.ramblepodcast.data.NewEpisodeNotifications
 
 import android.content.ClipboardManager
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
+import app.ramblepodcast.data.update.ReleaseUpdate
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -187,7 +192,12 @@ internal fun SettingsScreen(
                 SettingsLink("Sync across phones", onSync)
             }
         }
-        item { SettingsGroup("App") { SettingsLink("Updates", onUpdates) } }
+        item {
+            SettingsGroup("About") {
+                SettingsLink("Updates", onUpdates)
+                GitHubSettingsLink()
+            }
+        }
         item {
             Text("${stringResource(R.string.app_name)} ${BuildConfig.VERSION_NAME}",
                 Modifier.padding(12.dp), style = MaterialTheme.typography.labelMedium,
@@ -252,6 +262,27 @@ private fun SettingsLink(label: String, click: () -> Unit, enabled: Boolean = tr
 }
 
 @Composable
+internal fun GitHubSettingsLink() {
+    val context = LocalContext.current
+    ListItem(
+        headlineContent = { Text("GitHub") },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        trailingContent = {
+            Icon(painterResource(R.drawable.ic_github), null, Modifier.size(24.dp),
+                tint = MaterialTheme.colorScheme.onSurface)
+        },
+        modifier = Modifier.clickable(role = Role.Button) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://github.com/" + ReleaseUpdate.REPOSITORY)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "No app can open GitHub.", Toast.LENGTH_SHORT).show()
+            }
+        },
+    )
+}
+
+@Composable
 private fun SettingsGroup(label: String, content: @Composable ColumnScope.() -> Unit) {
     Column {
         Section(label)
@@ -263,7 +294,7 @@ private fun SettingsGroup(label: String, content: @Composable ColumnScope.() -> 
 
 internal enum class SettingsDestination(val label: String) {
     SUBSCRIPTIONS("Subscriptions"), DOWNLOADS("Downloads"),
-    BACKUP("Backup and import"), SYNC("Sync across phones"), UPDATES("Updates")
+    BACKUP("Backup and import"), SYNC("Sync across phones"), UPDATES("About")
 }
 
 @Composable

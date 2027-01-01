@@ -8,6 +8,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -104,7 +105,7 @@ internal fun UpdateScreen(back: () -> Unit, embedded: Boolean) {
     var installMessage by remember { mutableStateOf<String?>(null) }
     var installing by remember { mutableStateOf(false) }
     Scaffold(contentWindowInsets=if(embedded) WindowInsets(0,0,0,0) else ScaffoldDefaults.contentWindowInsets,
-        topBar={ TopAppBar(title={ Text("Updates") },navigationIcon={ SettingsBackButton(back) }) }) { padding ->
+        topBar={ TopAppBar(title={ Text(if (embedded) "About" else "Updates") },navigationIcon={ SettingsBackButton(back) }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement=Arrangement.spacedBy(14.dp)) {
             Text("Installed: ${BuildConfig.VERSION_NAME}",style=MaterialTheme.typography.titleMedium)
@@ -132,8 +133,11 @@ internal fun UpdateScreen(back: () -> Unit, embedded: Boolean) {
             installMessage?.let { Text(it,style=MaterialTheme.typography.bodyMedium) }
             OutlinedButton(onClick={installMessage=null;RambleUpdater.check(context,true)},
                 enabled=!state.checking && !state.downloading && !installing) { Text("Check for updates") }
-            Text("Updates come from Ramble's GitHub releases. Installation always requires your confirmation.",
-                style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            if (embedded) {
+                Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                    GitHubSettingsLink()
+                }
+            }
         }
     }
 }

@@ -12,8 +12,8 @@ android {
         minSdk = 28
         targetSdk = 36
         testInstrumentationRunner = "app.ramblepodcast.playback.PlaybackSmoke"
-        versionCode = 66
-        versionName = "2.0.9"
+        versionCode = 67
+        versionName = "2.0.10"
     }
     buildTypes {
         release {
