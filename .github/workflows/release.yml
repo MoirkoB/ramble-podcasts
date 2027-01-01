@@ -1,0 +1,197 @@
+name: Ramble release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build (for example 2.0.9)
+        required: true
+        type: string
+      publish:
+        description: Sign and publish to GitHub Releases
+        type: boolean
+        default: false
+  create:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ramble-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.repository == 'MoirkoB/ramble-podcasts-abs' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+       (github.event_name == 'create' && github.event.ref_type == 'branch' &&
+        startsWith(github.event.ref, 'release/')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      code: ${{ steps.version.outputs.code }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify release source and version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.version || github.event.ref }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+          test "$GITHUB_SHA" = "$main_sha"
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          gradle = Path("app/build.gradle.kts").read_text()
+          version = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
+          code = re.search(r'versionCode\s*=\s*(\d+)', gradle).group(1)
+          requested = os.environ["REQUESTED"].removeprefix("release/")
+          if not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', version):
+              raise SystemExit("Expected a stable three-component version")
+          if requested != version or int(code) <= 0:
+              raise SystemExit("Release request does not match app/build.gradle.kts")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print(f"version={version}\ncode={code}", file=out)
+          notes = re.search(r'^## ' + re.escape(version) + r'\s*\n(.*?)(?=^## |\Z)',
+                            Path("CHANGELOG.md").read_text(), re.M | re.S)
+          if not notes or not notes.group(1).strip():
+              raise SystemExit(f"Add the changelog for {version} before releasing")
+          Path("release-package").mkdir()
+          Path("release-package/notes.md").write_text(notes.group(1).strip() + "\n")
+          PY
+
+      - name: Set up Android build tools
+        run: |
+          set -euo pipefail
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          java -version
+          sdkmanager --install "platforms;android-36" "build-tools;36.1.0"
+
+      - name: Compile, test and lint
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon :app:testDebugUnitTest :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+          node tests/comment_link_fixture.cjs
+          cache="${GRADLE_USER_HOME:-$HOME/.gradle}/caches/modules-2/files-2.1"
+          export JUNIT_JAR="$(find "$cache/junit/junit/4.13.2" -name junit-4.13.2.jar -print -quit)"
+          export HAMCREST_JAR="$(find "$cache/org.hamcrest/hamcrest-core/1.3" -name hamcrest-core-1.3.jar -print -quit)"
+          export JSON_JAR="$(find "$cache/org.json/json/20240303" -name json-20240303.jar -print -quit)"
+          bash tests/run_abs_http_fixture.sh
+          cp app/build/outputs/apk/release/app-release-unsigned.apk release-package/unsigned.apk
+          (cd release-package && sha256sum unsigned.apk notes.md > SHA256SUMS)
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ramble-unsigned
+          path: release-package/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: build
+    if: github.event_name == 'create' || inputs.publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      VERSION_CODE: ${{ needs.build.outputs.code }}
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: ramble-unsigned
+          path: release-package
+
+      - name: Check release is newer and not already published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd release-package && sha256sum -c SHA256SUMS)
+          latest="$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)"
+          python3 - "$latest" "$VERSION" <<'PY'
+          import re, sys
+          def version(tag):
+              tag = tag.removeprefix("v")
+              if not re.fullmatch(r'\d+\.\d+\.\d+', tag):
+                  raise SystemExit("Cannot compare non-standard release version")
+              return tuple(map(int, tag.split(".")))
+          if version(sys.argv[2]) <= version(sys.argv[1]):
+              raise SystemExit("Refusing to publish an equal or older release")
+          PY
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+             gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "A release (including a draft) already exists. Review it before retrying." >&2
+            exit 1
+          fi
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          sdkmanager --install "build-tools;36.1.0"
+          echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Sign and verify APK
+        env:
+          RAMBLE_KEYSTORE_B64: ${{ secrets.RAMBLE_KEYSTORE_B64 }}
+          RAMBLE_SIGNING_PASSWORD: ${{ secrets.RAMBLE_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${RAMBLE_KEYSTORE_B64:?Add the RAMBLE_KEYSTORE_B64 repository secret}"
+          : "${RAMBLE_SIGNING_PASSWORD:?Add the RAMBLE_SIGNING_PASSWORD repository secret}"
+          umask 077
+          key="$(mktemp "$RUNNER_TEMP/ramble-signing.XXXXXX.p12")"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$RAMBLE_KEYSTORE_B64" | base64 --decode > "$key"
+          unset RAMBLE_KEYSTORE_B64
+          tools="$ANDROID_HOME/build-tools/36.1.0"
+          "$tools/zipalign" -f -P 16 4 release-package/unsigned.apk release-package/aligned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias singleshow \
+            --ks-pass env:RAMBLE_SIGNING_PASSWORD --key-pass env:RAMBLE_SIGNING_PASSWORD \
+            --out "Ramble-$VERSION.apk" release-package/aligned.apk
+          unset RAMBLE_SIGNING_PASSWORD
+          rm -f "$key"
+          "$tools/zipalign" -c -P 16 4 "Ramble-$VERSION.apk"
+          "$tools/apksigner" verify --verbose --print-certs "Ramble-$VERSION.apk" | tee release-package/cert.txt
+          "$tools/aapt" dump badging "Ramble-$VERSION.apk" > release-package/badging.txt
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          certs = re.findall(r'^Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)$',
+                             Path("release-package/cert.txt").read_text(), re.M)
+          expected = "3a2098d53f638496e0826ad82bad6148d7f3488b4cd61796bec1242bacc23f37"
+          if [c.lower() for c in certs] != [expected]:
+              raise SystemExit("APK does not use Ramble's established signing certificate")
+          first = Path("release-package/badging.txt").read_text().splitlines()[0]
+          fields = dict(re.findall(r"(\w+)='([^']*)'", first))
+          if (fields.get("name"), fields.get("versionName"), fields.get("versionCode")) != (
+              "app.ramblepodcast", os.environ["VERSION"], os.environ["VERSION_CODE"]):
+              raise SystemExit("APK package or version does not match the requested release")
+          PY
+          unzip -tq "Ramble-$VERSION.apk"
+
+      - name: Publish verified release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk="Ramble-$VERSION.apk"
+          gh release create "$VERSION" "$apk" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "Ramble $VERSION" \
+            --notes-file release-package/notes.md --draft
+          mkdir -p release-package/verified-upload
+          gh release download "$VERSION" --repo "$GITHUB_REPOSITORY" \
+            --pattern "$apk" --dir release-package/verified-upload
+          cmp "$apk" "release-package/verified-upload/$apk"
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,assets

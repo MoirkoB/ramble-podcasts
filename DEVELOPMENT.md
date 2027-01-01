@@ -57,6 +57,21 @@ Playback doesn't require a Google account. To test sync, register an Android OAu
 
 Sign the APK with the established release key. For Google Play, build a signed Android App Bundle with the upload key. Keep keys, passwords, APKs, local SDK paths, private feeds and backups out of Git.
 
+### GitHub Releases
+
+The [release workflow](.github/workflows/release.yml) builds and tests the source, then signs and publishes only when explicitly requested. It uses GitHub's repository-scoped `GITHUB_TOKEN`, not a personal access token.
+
+One-time setup: under repository Settings → Secrets and variables → Actions, create these repository secrets:
+
+- `RAMBLE_KEYSTORE_B64`: Base64-encoded contents of the existing PKCS#12 release keystore.
+- `RAMBLE_SIGNING_PASSWORD`: the existing release keystore password.
+
+The workflow uses the established `singleshow` key alias and verifies the APK's certificate against the original release certificate. Never commit the keystore or password, including Base64-encoded copies.
+
+To release, update the version name and version code in `app/build.gradle.kts`, add the corresponding entry to CHANGELOG.md, and merge the source to main. In Actions → Ramble release → Run workflow, enter the version and tick Publish. Leave Publish unchecked for a build-only run. Alternatively, creating a branch named `release/<version>` directly at the current main commit requests a release. The workflow rejects version mismatches, older releases, duplicate releases and mismatched signing certificates. Test failures block publication.
+
+The GitHub release tag must equal the three-component version name, and the APK must be named `Ramble-<version>.apk`. The built-in updater checks releases at most once per 24 hours when foregrounded, or on demand. It checks version code, package, signing certificate and available SHA-256 before making the APK available for user-confirmed installation. It never silently installs updates. Play-distributed installations should use Play's update mechanism instead.
+
 The static website is in `docs/`. To preview it, run `python3 -m http.server 8000 --directory docs`. GitHub Pages serves the `main` branch from `/docs`; keep the existing privacy policy URL.
 
 ## Audiobookshelf
