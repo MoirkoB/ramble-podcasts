@@ -3,104 +3,71 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Ramble is a podcast player for Android, with support for RSS, offline listening, foldables and Android Auto.">
-  <title>Ramble — Podcast player for Android</title>
-  <link rel="stylesheet" href="style.css">
+  <meta name="description" content="Ramble plays podcasts and audiobooks from Audiobookshelf on Android. Download episodes and books, sync listening progress and listen in the car with Android Auto.">
+  <title>Ramble — Podcasts and audiobooks for Android</title>
   <link rel="icon" href="ramble.svg" type="image/svg+xml">
+  <link rel="preload" href="fraunces.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="home.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="site-header">
-  <nav class="wrap site-nav" aria-label="Main navigation">
-    <a class="brand" href="index.html"><img src="ramble.svg" width="36" height="36" alt="">Ramble</a>
-    <ul class="nav-links">
-      <li><a href="#features">Features</a></li>
-      <li><a href="#screens">Screens</a></li>
-      <li><a href="privacy.html">Privacy</a></li>
-    </ul>
-  </nav>
-</header>
-
+<a class="skip" href="#intro">Skip to content</a>
 <main id="main">
-  <section class="wrap hero" aria-labelledby="headline">
-    <div class="hero-copy">
-      <h1 id="headline">A podcast player<br class="big-only"> for Android.</h1>
-      <p class="lead">Ramble focuses on simple playback and an uncluttered podcast library, on your phone or in the car.</p>
-      <a class="button" href="#features">Features <span aria-hidden="true">↓</span></a>
+  <div class="coast">
+    <header class="wrap">
+      <a class="brand" href="index.html"><img src="ramble.svg" width="42" height="42" alt="">Ramble</a>
+      <nav aria-label="Main">
+        <a href="#features">Features</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="https://github.com/MoirkoB/ramble-podcasts-abs" class="github">
+          <svg width="20" height="20" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82A7.65 7.65 0 0 1 8 3.86c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>GitHub</a>
+      </nav>
+    </header>
+
+    <section id="intro" class="intro wrap">
+      <div class="copy">
+        <h1>Podcasts and<br>audiobooks<br>for Android.</h1>
+        <p>Subscribe to podcasts and connect your Audiobookshelf library. Listen online or offline.</p>
+        <a class="download" href="https://github.com/MoirkoB/ramble-podcasts-abs/releases/latest">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+          Download APK
+        </a>
+        <small>Android 9 or later</small>
+      </div>
+      <a class="phone" href="player.webp" aria-label="View full-size player mockup">
+        <img src="player.webp" width="768" height="1600" alt="The Ramble player in dark mode playing The Last Lighthouse Keeper from Field Notes." fetchpriority="high">
+      </a>
+    </section>
+
+  </div>
+  <section class="wrap features" id="features" aria-labelledby="library-title">
+    <div>
+      <h2 id="library-title">Features</h2>
+      <dl>
+        <dt>Podcasts</dt>
+        <dd>Add RSS feeds or import an OPML file. Set the playback speed per show and download new episodes automatically.</dd>
+        <dt>Audiobooks</dt>
+        <dd>Jump between chapters and sync your listening progress with Audiobookshelf.</dd>
+        <dt>Foldable phones</dt>
+        <dd>View the player and episode details side by side on larger screens.</dd>
+        <dt>Android Auto</dt>
+        <dd>Browse shows and play episodes from your car’s display.</dd>
+        <dt>Backups and sync</dt>
+        <dd>Back up subscriptions and settings locally. You can also sync podcast progress through Google Drive.</dd>
+      </dl>
     </div>
 
-    <figure class="artwork" aria-labelledby="preview-caption">
-      <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-      <svg class="soundwave" viewBox="0 0 550 150" fill="none" aria-hidden="true">
-        <path d="M0 75H35l16 20 25-63 23 98 22-62 26 15 22-39 16 31h31l18 13 27-48 18 90 22-111 24 65 21-33 21 24h36l17-17 20 44 31-71 21 47h38" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <div class="mock-player" aria-hidden="true">
-        <div class="mock-top"><span class="mock-dot"></span><span>NOW PLAYING</span><span>1.2×</span></div>
-        <div class="mock-cover">
-          <svg viewBox="0 0 142 122" fill="none">
-            <circle cx="71" cy="61" r="44" stroke="currentColor" opacity=".34"/>
-            <circle cx="71" cy="61" r="35" stroke="currentColor" opacity=".48"/>
-            <circle cx="71" cy="61" r="26" stroke="currentColor" opacity=".63"/>
-            <path d="M4 88c24 0 28-54 50-54s25 54 46 54 23-28 38-28" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
-          </svg>
-        </div>
-        <div class="mock-title">The long way home</div>
-        <div class="mock-chapter">Chapter 3 · The coastal road</div>
-        <div class="mock-progress"></div>
-        <div class="mock-time"><span>24:06</span><span>−18:42</span></div>
-        <div class="mock-controls"><span>−15</span><span class="play">▶</span><span>+30</span></div>
-      </div>
-      <figcaption id="preview-caption">Player illustration</figcaption>
-    </figure>
-  </section>
-
-  <section class="section wrap" id="features" aria-labelledby="features-title">
-    <div class="section-heading">
-      <p class="eyebrow">Library</p>
-      <h2 id="features-title">Your episodes</h2>
-      <p>Unplayed episodes are listed oldest first. Choose which podcasts appear on your phone and in Android Auto.</p>
-    </div>
-    <div class="feature-list">
-      <article><h3>Subscriptions</h3><p>Add RSS feeds, including private feeds, or import an OPML file. Add an Audiobookshelf account for audiobook streaming, offline downloads and progress sync.</p></article>
-      <article><h3>Listen offline</h3><p>Download episodes manually or automatically when new episodes are released. Wi-Fi-only downloads are optional.</p></article>
-      <article><h3>Playback</h3><p>Resume episodes, navigate chapters and set playback speed per podcast.</p></article>
-      <article><h3>Backup and sync</h3><p>Back up subscriptions and settings. Optionally sync listening progress and played status through Google Drive.</p></article>
-    </div>
-  </section>
-
-  <section class="device-section" id="screens" aria-labelledby="screens-title">
-    <div class="wrap section">
-      <div class="section-heading">
-        <p class="eyebrow">Devices</p>
-        <h2 id="screens-title">Foldables and Android Auto</h2>
-        <p>The player adapts to the available screen space and uses Android Auto’s own media interface in the car.</p>
-      </div>
-      <div class="device-list">
-        <article>
-          <div class="device-art fold" aria-hidden="true"><div class="device-frame"><i></i><i></i></div></div>
-          <h3>Fold-style inner screens</h3>
-          <p>On larger screens, the player and episode details sit side by side. Swap their positions in Settings.</p>
-        </article>
-        <article>
-          <div class="device-art flip" aria-hidden="true"><div class="device-frame"><i></i><i></i></div></div>
-          <h3>Flip-style cover screens</h3>
-          <p>The compact player prioritises playback controls on short screens such as the Galaxy Z Flip cover.</p>
-        </article>
-        <article>
-          <div class="device-art car" aria-hidden="true"><div class="device-frame"><i></i><i></i></div></div>
-          <h3>Android Auto</h3>
-          <p>Browse podcasts and their unplayed episodes, oldest first. Stream or play downloaded episodes from the car display.</p>
-        </article>
-      </div>
-    </div>
+    <a class="phone" href="library.webp" aria-label="View full-size library mockup">
+      <img src="library.webp" width="768" height="1600" loading="lazy" alt="The Ramble library in light mode, with download indicators and a mini player below the episode list.">
+  </a>
   </section>
 </main>
-
-<footer class="site-footer">
-  <div class="wrap footer-content">
-    <div><a class="brand" href="index.html"><img src="ramble.svg" width="32" height="32" alt="">Ramble</a><p>A podcast player for Android.</p></div>
-    <ul class="nav-links"><li><a href="privacy.html">Privacy policy</a></li><li><a href="mailto:moirkob@gmail.com">Support</a></li></ul>
-  </div>
+<footer class="wrap">
+  <a class="brand" href="index.html"><img src="ramble.svg" width="32" height="32" alt="">Ramble</a>
+  <nav aria-label="Footer">
+    <a href="https://github.com/MoirkoB/ramble-podcasts-abs/releases">Releases</a>
+    <a href="privacy.html">Privacy policy</a>
+    <a href="mailto:moirkob@gmail.com">Support</a>
+  </nav>
 </footer>
 </body>
 </html>

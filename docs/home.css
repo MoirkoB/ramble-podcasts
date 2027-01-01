@@ -1,0 +1,77 @@
+@font-face {
+  font-family: Fraunces;
+  src: url("fraunces.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: #fffbf6; color: #30203b; font: 1rem/1.55 "Roboto", "Helvetica Neue", Arial, sans-serif }
+a { color: inherit; text-decoration: none; text-underline-offset: .25em }
+nav a:hover { text-decoration: underline }
+a:focus-visible { outline: 3px solid #9a395d; outline-offset: 5px }
+.skip { position: absolute; left: 1rem; top: -6rem; padding: 1rem; background: white }
+.skip:focus { top: .5rem }
+.wrap { width: min(78%, 69rem); margin-inline: auto }
+header, footer, nav, .brand, .github, .download { display: flex; align-items: center }
+header, footer { justify-content: space-between; padding-block: 1.65rem }
+.brand { font: 600 1.65rem Fraunces, Georgia, serif; letter-spacing: -.05em; gap: .55rem }
+nav { gap: clamp(1rem, 3vw, 2.5rem); font-size: .94rem; font-weight: 600 }
+.github { gap: .48rem }
+.coast { background: linear-gradient(#fffaf3 0%, #fff8f0bf 32%, transparent 76%), url("coast.webp") center bottom / 100% min(37vw, 33rem) no-repeat, #fce8d1 }
+.intro, .features { display: grid; align-items: center }
+.intro { grid-template-columns: 58% 42%; padding: 1.4rem 0 5.25rem }
+.copy { padding-bottom: 5rem }
+h1, h2 { font: 600 clamp(3rem, 6vw, 5.5rem)/1.01 Fraunces, Georgia, serif; letter-spacing: -.055em; margin: 0 }
+.copy p { margin: 1.5rem 0 1.85rem; max-width: 24em; font-size: clamp(1.05rem, 1.5vw, 1.24rem); color: #4c3549 }
+.download { display: inline-flex; vertical-align: middle; width: fit-content; gap: .7rem; font-weight: 650; font-size: 1.04rem; padding: .92rem 1.65rem; background: #362548; color: white; border-radius: 2rem }
+.download:hover { background: #593868 }
+.download svg { color: #ffb99f }
+small { display: inline-block; vertical-align: middle; margin: .4rem 0 .4rem 1rem; font-size: .85rem; font-weight: 500 }
+.phone {
+  display: block;
+  width: clamp(15.5rem, 22vw, 18rem);
+  justify-self: center;
+  padding: 6px;
+  background: #110f14;
+  border: 2px solid #60575e;
+  border-radius: 14% / 7%;
+  box-shadow: 0 26px 48px -16px #38133466, 0 5px 9px #28113626;
+  cursor: zoom-in;
+}
+.phone img { display: block; width: 100%; height: auto; border-radius: 12% / 5.8% }
+.features { grid-template-columns: 42% 50%; gap: 8%; padding-block: clamp(4rem, 8vw, 7rem) }
+.features .phone { grid-column: 1; grid-row: 1 }
+h2 { font-size: clamp(2.6rem, 4.3vw, 4rem) }
+dl { margin: 0 }
+dt { font-weight: 700; font-size: 1.14rem; letter-spacing: -.02em; margin-top: 1.5rem }
+dd { margin: .28rem 0 0; color: #574854; max-width: 30rem }
+footer { border-top: 1px solid #e3d6d3; padding-block: 2rem }
+footer .brand { font-size: 1.3rem }
+@media (max-width: 1000px) {
+  .wrap { width: 85% }
+  .copy p { max-width: 90% }
+  .copy { padding-bottom: 1.5rem }
+  .intro { padding-bottom: 4rem }
+}
+@media (min-width: 721px) and (max-width: 880px) {
+  .download { padding: .8rem 1rem }
+  small { font-size: .79rem; margin-left: .5rem }
+}
+@media (max-width: 720px) {
+  .coast { background-size: 100% 100%, auto 40% }
+  .wrap { width: 91% }
+  .brand { font-size: 1.28rem; gap: .33rem }
+  .brand img { width: 32px; height: 32px }
+  nav { font-size: .84rem; gap: 1rem }
+  header { padding-block: 1.15rem }
+  header nav a[href="privacy.html"] { display: none }
+  .intro, .features { grid-template-columns: 100%; gap: 2.4rem; padding: 2rem 0 3.5rem }
+  .copy { text-align: center; padding: 0 }
+  h1 { font-size: clamp(2.6rem, 11vw, 4rem) }
+  .copy p { margin: 1.2rem auto 1.5rem; max-width: min(95%, 24em); font-size: 1rem }
+  .download { display: flex; margin-inline: auto }
+  small { margin: .75rem 0 0 }
+  .features { padding: 3.7rem 3% }
+  .features .phone { grid-row: auto }
+  footer { flex-direction: column; gap: 1.4rem }
+}
