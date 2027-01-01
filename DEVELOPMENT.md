@@ -127,7 +127,7 @@ Download and catalogue updates go through `Store`. Run network requests and file
 
 ## Website
 
-GitHub Pages serves the website from the `docs/` directory on `main`.
+GitHub Pages publishes the root of `main`. The homepage and privacy policy redirect to the files in `docs/`.
 
 Preview it locally with this command.
 
