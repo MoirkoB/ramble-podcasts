@@ -12,6 +12,9 @@ on:
         type: boolean
         default: false
   create:
+  push:
+    branches:
+      - 'release/**'
 
 permissions:
   contents: read
@@ -26,7 +29,9 @@ jobs:
       github.repository == 'MoirkoB/ramble-podcasts-abs' &&
       ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
        (github.event_name == 'create' && github.event.ref_type == 'branch' &&
-        startsWith(github.event.ref, 'release/')))
+        startsWith(github.event.ref, 'release/')) ||
+       (github.event_name == 'push' && !github.event.created &&
+        startsWith(github.ref, 'refs/heads/release/')))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
@@ -52,7 +57,7 @@ jobs:
           gradle = Path("app/build.gradle.kts").read_text()
           version = re.search(r'versionName\s*=\s*"([^"]+)"', gradle).group(1)
           code = re.search(r'versionCode\s*=\s*(\d+)', gradle).group(1)
-          requested = os.environ["REQUESTED"].removeprefix("release/")
+          requested = os.environ["REQUESTED"].removeprefix("refs/heads/").removeprefix("release/")
           if not re.fullmatch(r'(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)', version):
               raise SystemExit("Expected a stable three-component version")
           if requested != version or int(code) <= 0:
@@ -75,7 +80,16 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
-          sdkmanager --install "platforms;android-36" "build-tools;36.1.0"
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ ! -f "$sdk/platforms/android-36/android.jar" || ! -x "$sdk/build-tools/36.1.0/apksigner" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" --install "platforms;android-36" "build-tools;36.1.0"
+          fi
+          test -f "$sdk/platforms/android-36/android.jar"
+          test -x "$sdk/build-tools/36.1.0/apksigner"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
 
       - name: Compile, test and lint
         run: |
@@ -99,7 +113,7 @@ jobs:
 
   publish:
     needs: build
-    if: github.event_name == 'create' || inputs.publish
+    if: github.event_name == 'create' || github.event_name == 'push' || inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -137,7 +151,15 @@ jobs:
           fi
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export PATH="$JAVA_HOME/bin:$PATH"
-          sdkmanager --install "build-tools;36.1.0"
+          sdk="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          if [[ ! -x "$sdk/build-tools/36.1.0/apksigner" ]]; then
+            manager="$(find "$sdk/cmdline-tools" -type f -name sdkmanager -print -quit)"
+            test -n "$manager"
+            "$manager" --sdk_root="$sdk" --install "build-tools;36.1.0"
+          fi
+          test -x "$sdk/build-tools/36.1.0/apksigner"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
           echo "JAVA_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
           echo "$JAVA_HOME/bin" >> "$GITHUB_PATH"
 
