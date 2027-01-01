@@ -4,6 +4,8 @@
 
 A podcast and audiobook player for Android.
 
+Anything you’ve already finished stays off the list.
+
 ## Features
 
 - RSS subscriptions and OPML import/export

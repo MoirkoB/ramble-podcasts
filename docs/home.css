@@ -21,8 +21,8 @@ nav { gap: clamp(1rem, 3vw, 2.5rem); font-size: .94rem; font-weight: 600 }
 .intro, .features { display: grid; align-items: center }
 .intro { grid-template-columns: 58% 42%; padding: 1.4rem 0 5.25rem }
 .copy { padding-bottom: 5rem }
-h1, h2 { font: 600 clamp(3rem, 6vw, 5.5rem)/1.01 Fraunces, Georgia, serif; letter-spacing: -.055em; margin: 0 }
-.copy p { margin: 1.5rem 0 1.85rem; max-width: 24em; font-size: clamp(1.05rem, 1.5vw, 1.24rem); color: #4c3549 }
+h1, h2 { font: 600 clamp(2.4rem, 5vw, 4.5rem)/1.01 Fraunces, Georgia, serif; letter-spacing: -.055em; margin: 0 }
+.copy p { text-wrap: balance; margin: 1.5rem 0 1.85rem; max-width: 24em; font-size: clamp(1.05rem, 1.5vw, 1.24rem); color: #4c3549 }
 .download { display: inline-flex; vertical-align: middle; width: fit-content; gap: .7rem; font-weight: 650; font-size: 1.04rem; padding: .92rem 1.65rem; background: #362548; color: white; border-radius: 2rem }
 .download:hover { background: #593868 }
 .download svg { color: #ffb99f }
@@ -40,7 +40,34 @@ small { display: inline-block; vertical-align: middle; margin: .4rem 0 .4rem 1re
 }
 .phone img { display: block; width: 100%; height: auto; border-radius: 12% / 5.8% }
 .features { grid-template-columns: 42% 50%; gap: 8%; padding-block: clamp(4rem, 8vw, 7rem) }
-.features .phone { grid-column: 1; grid-row: 1 }
+.library-preview {
+  grid-column: 1;
+  grid-row: 1;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  justify-self: center;
+  row-gap: 1.25rem;
+  position: relative;
+}
+.library-preview input { position: absolute; width: 1px; height: 1px; clip-path: inset(50%) }
+.library-preview label {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .45rem;
+  font-size: .95rem;
+  font-weight: 600;
+  min-height: 44px;
+  background: #f3e8e4;
+  cursor: pointer;
+}
+.library-preview label:first-of-type { border-radius: 2rem 0 0 2rem }
+.library-preview label:last-of-type { border-radius: 0 2rem 2rem 0 }
+.library-preview input:checked + label { background: #362548; color: white }
+.library-preview input:checked + label svg { color: #ffb99f }
+.library-preview input:focus-visible + label { outline: 3px solid #9a395d; outline-offset: 3px }
+.library-preview .phone { grid-column: 1 / -1 }
+#light:checked ~ .dark, #dark:checked ~ .light { display: none }
 h2 { font-size: clamp(2.6rem, 4.3vw, 4rem) }
 dl { margin: 0 }
 dt { font-weight: 700; font-size: 1.14rem; letter-spacing: -.02em; margin-top: 1.5rem }
@@ -67,11 +94,11 @@ footer .brand { font-size: 1.3rem }
   header nav a[href="privacy.html"] { display: none }
   .intro, .features { grid-template-columns: 100%; gap: 2.4rem; padding: 2rem 0 3.5rem }
   .copy { text-align: center; padding: 0 }
-  h1 { font-size: clamp(2.6rem, 11vw, 4rem) }
+  h1 { font-size: clamp(1.95rem, 9.2vw, 4rem) }
   .copy p { margin: 1.2rem auto 1.5rem; max-width: min(95%, 24em); font-size: 1rem }
   .download { display: flex; margin-inline: auto }
   small { margin: .75rem 0 0 }
   .features { padding: 3.7rem 3% }
-  .features .phone { grid-row: auto }
+  .library-preview { grid-row: auto }
   footer { flex-direction: column; gap: 1.4rem }
 }
