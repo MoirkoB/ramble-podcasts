@@ -1,5 +1,9 @@
 # Changes
 
+## 2.1.2
+
+- Choose how often Ramble automatically checks for updates when opened: hourly, daily, weekly or monthly. Automatic checks can be disabled; manual checks are always available.
+
 ## 2.1.1
 
 - Protect Audiobookshelf listening history when the server returns incomplete, ambiguous or mismatched progress. Keep valid updates for other books.

@@ -5,21 +5,31 @@ package app.ramblepodcast.ui.settings
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.ramblepodcast.BuildConfig
+import app.ramblepodcast.R
 import app.ramblepodcast.data.update.GithubUpdates
 import app.ramblepodcast.data.update.ReleaseUpdate
+import app.ramblepodcast.data.update.UpdateCheckPolicy
+import app.ramblepodcast.data.update.UpdateCheckPolicy.Frequency
 import app.ramblepodcast.ui.common.SettingsBackButton
 import java.io.File
 import kotlinx.coroutines.*
@@ -44,15 +54,45 @@ internal object RambleUpdater {
     private val mutable = MutableStateFlow(Status())
     val state = mutable.asStateFlow()
 
+    private fun preferences(context: Context) =
+        context.applicationContext.getSharedPreferences("github_updates", Context.MODE_PRIVATE)
+
+    fun automaticChecks(context: Context): Boolean =
+        preferences(context).getBoolean("automatic_checks", true)
+
+    fun frequency(context: Context): Frequency =
+        Frequency.fromPreference(preferences(context).getString("check_frequency", null))
+
+    @Synchronized
+    fun setAutomaticChecks(context: Context, enabled: Boolean) {
+        preferences(context).edit { putBoolean("automatic_checks", enabled) }
+        if (enabled) check(context, false)
+    }
+
+    @Synchronized
+    fun setFrequency(context: Context, frequency: Frequency) {
+        preferences(context).edit { putString("check_frequency", frequency.name) }
+        check(context, false)
+    }
+
     @Synchronized
     fun check(context: Context, manual: Boolean) {
         val app = context.applicationContext
         val current = mutable.value
         if (current.checking || current.downloading || (!manual && current.apk != null)) return
-        val prefs = app.getSharedPreferences("github_updates", Context.MODE_PRIVATE)
+        val prefs = preferences(app)
         val now = System.currentTimeMillis()
         val previous = prefs.getLong("last_check", 0)
-        if (!manual && now >= previous && now - previous < 24L * 60 * 60 * 1000) return
+        if (
+            !UpdateCheckPolicy.shouldCheck(
+                manual,
+                automaticChecks(app),
+                frequency(app),
+                previous,
+                now,
+            )
+        )
+            return
         prefs.edit { putLong("last_check", now) }
         mutable.value = Status(checking = true)
         worker.launch {
@@ -231,6 +271,7 @@ internal fun UpdateScreen(back: () -> Unit, embedded: Boolean) {
             ) {
                 Text("Check for updates")
             }
+            UpdateCheckPreferences()
             if (embedded) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -243,5 +284,77 @@ internal fun UpdateScreen(back: () -> Unit, embedded: Boolean) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun UpdateCheckPreferences() {
+    val context = LocalContext.current
+    var automatic by remember { mutableStateOf(RambleUpdater.automaticChecks(context)) }
+    var frequency by remember { mutableStateOf(RambleUpdater.frequency(context)) }
+    var chooseFrequency by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+        Column {
+            Setting(
+                title = "Automatic checks",
+                checked = automatic,
+                toggle = {
+                    automatic = it
+                    RambleUpdater.setAutomaticChecks(context, it)
+                },
+                description = "When you open Ramble",
+            )
+            ListItem(
+                headlineContent = { Text("Frequency") },
+                supportingContent = { Text(frequency.label) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier =
+                    Modifier.clickable(enabled = automatic, role = Role.Button) {
+                        chooseFrequency = true
+                    },
+                trailingContent = {
+                    Icon(
+                        painterResource(R.drawable.ic_library_next),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp),
+                        tint =
+                            if (automatic) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    )
+                },
+            )
+        }
+    }
+    if (chooseFrequency) {
+        AlertDialog(
+            onDismissRequest = { chooseFrequency = false },
+            title = { Text("Check frequency") },
+            text = {
+                Column(Modifier.selectableGroup()) {
+                    Frequency.values().forEach { option ->
+                        val selected = option == frequency
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .selectable(
+                                        selected = selected,
+                                        role = Role.RadioButton,
+                                        onClick = {
+                                            frequency = option
+                                            chooseFrequency = false
+                                            RambleUpdater.setFrequency(context, option)
+                                        },
+                                    ),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = selected, onClick = null)
+                            Text(option.label, Modifier.padding(start = 16.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { chooseFrequency = false }) { Text("Cancel") } },
+        )
     }
 }
