@@ -26,34 +26,42 @@ public final class FinishedCleanupJob extends JobService {
             }
             if (!JobSchedules.matchesService(
                     scheduler.getPendingJob(ID), context, FinishedCleanupJob.class)) {
-                scheduler.schedule(new JobInfo.Builder(ID, new ComponentName(context, FinishedCleanupJob.class))
-                        .setPeriodic(TimeUnit.HOURS.toMillis(2))
-                        .setPersisted(true)
-                        .build());
+                scheduler.schedule(
+                        new JobInfo.Builder(
+                                        ID, new ComponentName(context, FinishedCleanupJob.class))
+                                .setPeriodic(TimeUnit.HOURS.toMillis(2))
+                                .setPersisted(true)
+                                .build());
             }
         } catch (RuntimeException ignored) {
             // Foreground startup and progress updates still request local cleanup.
         }
     }
 
-    @Override public boolean onStartJob(JobParameters params) {
+    @Override
+    public boolean onStartJob(JobParameters params) {
         Store store = Store.get(this);
         if (!store.autoDelete()) return false;
         AtomicBoolean token = new AtomicBoolean(true);
         current = token;
-        store.cleanupFinishedDownloads(token::get, () -> {
-            if (token.getAndSet(false)) {
-                new Handler(getMainLooper()).post(() -> {
-                    if (current != token) return;
-                    current = null;
-                    jobFinished(params, false);
+        store.cleanupFinishedDownloads(
+                token::get,
+                () -> {
+                    if (token.getAndSet(false)) {
+                        new Handler(getMainLooper())
+                                .post(
+                                        () -> {
+                                            if (current != token) return;
+                                            current = null;
+                                            jobFinished(params, false);
+                                        });
+                    }
                 });
-            }
-        });
         return true;
     }
 
-    @Override public boolean onStopJob(JobParameters params) {
+    @Override
+    public boolean onStopJob(JobParameters params) {
         if (current != null) current.set(false);
         current = null;
         return true;

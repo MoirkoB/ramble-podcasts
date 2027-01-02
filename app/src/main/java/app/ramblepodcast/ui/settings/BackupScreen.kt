@@ -2,10 +2,6 @@
 
 package app.ramblepodcast.ui.settings
 
-import app.ramblepodcast.data.Store
-import app.ramblepodcast.data.backup.AutomaticBackup
-import app.ramblepodcast.ui.common.SettingsBackButton
-
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.CancellationSignal
@@ -13,18 +9,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.ScaffoldDefaults
-import androidx.compose.runtime.SideEffect
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -34,10 +27,13 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import app.ramblepodcast.data.Store
+import app.ramblepodcast.data.backup.AutomaticBackup
+import app.ramblepodcast.ui.common.SettingsBackButton
 import java.io.IOException
 import java.text.DateFormat
 import java.util.Date
@@ -59,7 +58,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean = false, onBusyChange: (Boolean) -> Unit = {}) {
+internal fun BackupScreen(
+    store: Store,
+    onClose: () -> Unit,
+    embedded: Boolean = false,
+    onBusyChange: (Boolean) -> Unit = {},
+) {
     var manualExpanded by rememberSaveable { mutableStateOf(true) }
     var transferExpanded by rememberSaveable { mutableStateOf(false) }
     var autoExpanded by rememberSaveable { mutableStateOf(false) }
@@ -142,17 +146,23 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean =
     SideEffect { onBusyChange(progress != null) }
     DisposableEffect(Unit) { onDispose { onBusyChange(false) } }
     Scaffold(
-        contentWindowInsets = if (embedded) WindowInsets(0,0,0,0) else ScaffoldDefaults.contentWindowInsets,
+        contentWindowInsets =
+            if (embedded) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
         topBar = {
             Row(
-                Modifier.fillMaxWidth().then(if (embedded) Modifier else Modifier.statusBarsPadding())
+                Modifier.fillMaxWidth()
+                    .then(if (embedded) Modifier else Modifier.statusBarsPadding())
                     .padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (!embedded) SettingsBackButton(onClick = onClose, enabled = progress == null)
-                Text("Backup and import", Modifier.padding(if (embedded) 12.dp else 0.dp), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "Backup and import",
+                    Modifier.padding(if (embedded) 12.dp else 0.dp),
+                    style = MaterialTheme.typography.titleLarge,
+                )
             }
-        }
+        },
     ) { padding ->
         Column(
             Modifier.fillMaxSize()
@@ -178,17 +188,30 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean =
                     ) {
                         Text("Back up Ramble")
                     }
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = progress == null, onClick = imports.restore) {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = progress == null,
+                        onClick = imports.restore,
+                    ) {
                         Text("Restore backup")
                     }
                 }
             }
             BackupGroup("Automatic backups", autoExpanded, { autoExpanded = !autoExpanded }) {
                 if (!autoExpanded) {
-                    Text(if (target == null) "No backup destination" else if (scheduled == 0) "Automatic backups off" else "Scheduled",
-                        style = MaterialTheme.typography.bodyMedium)
-                    if (automaticFailed) Text("The last backup failed.", color = MaterialTheme.colorScheme.error)
-                    if (lastBackup > 0) Text("Last saved: " + DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(lastBackup)))
+                    Text(
+                        if (target == null) "No backup destination"
+                        else if (scheduled == 0) "Automatic backups off" else "Scheduled",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (automaticFailed)
+                        Text("The last backup failed.", color = MaterialTheme.colorScheme.error)
+                    if (lastBackup > 0)
+                        Text(
+                            "Last saved: " +
+                                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                                    .format(Date(lastBackup))
+                        )
                 }
                 if (autoExpanded) {
                     Text(
@@ -211,7 +234,8 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean =
                     }
                     if (target != null) {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(0 to "Off", 1 to "Daily", 7 to "Weekly").forEach { (days, label) ->
+                            listOf(0 to "Off", 1 to "Daily", 7 to "Weekly").forEach { (days, label)
+                                ->
                                 FilterChip(
                                     selected = scheduled == days,
                                     enabled = progress == null,
@@ -237,7 +261,10 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean =
                         if (lastBackup > 0) {
                             Text(
                                 "Last saved: " +
-                                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                                    DateFormat.getDateTimeInstance(
+                                            DateFormat.MEDIUM,
+                                            DateFormat.SHORT,
+                                        )
                                         .format(Date(lastBackup)),
                                 style = MaterialTheme.typography.bodySmall,
                             )
@@ -274,7 +301,11 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean =
                     }
                 }
             }
-            BackupGroup("Transfer subscriptions", transferExpanded, { transferExpanded = !transferExpanded }) {
+            BackupGroup(
+                "Transfer subscriptions",
+                transferExpanded,
+                { transferExpanded = !transferExpanded },
+            ) {
                 if (transferExpanded) {
                     Text(
                         "OPML transfers subscriptions only. New imports stay inactive until you turn them on.",
@@ -287,7 +318,11 @@ internal fun BackupScreen(store: Store, onClose: () -> Unit, embedded: Boolean =
                     ) {
                         Text("Export OPML")
                     }
-                    OutlinedButton(modifier = Modifier.fillMaxWidth(), enabled = progress == null, onClick = imports.opml) {
+                    OutlinedButton(
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = progress == null,
+                        onClick = imports.opml,
+                    ) {
                         Text("Import OPML")
                     }
                 }
@@ -427,12 +462,24 @@ internal fun rememberSubscriptionImport(
 }
 
 @Composable
-private fun BackupGroup(title: String, expanded: Boolean, toggle: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
+private fun BackupGroup(
+    title: String,
+    expanded: Boolean,
+    toggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
         Column {
             DisclosureRow(title, expanded, toggle)
-            Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+            Column(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content,
+            )
         }
     }
 }

@@ -1,9 +1,5 @@
 package app.ramblepodcast.ui.common
 
-import app.ramblepodcast.R
-import app.ramblepodcast.artwork.ArtworkBitmaps
-import app.ramblepodcast.data.Store
-
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -30,6 +26,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.ramblepodcast.R
+import app.ramblepodcast.artwork.ArtworkBitmaps
+import app.ramblepodcast.data.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

@@ -1,9 +1,8 @@
 package app.ramblepodcast.ui.player
 
+import androidx.compose.runtime.*
 import app.ramblepodcast.data.Feed
 import app.ramblepodcast.data.Store
-
-import androidx.compose.runtime.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,7 +23,7 @@ internal fun rememberChapters(
 ): ChapterState {
     val result = remember(ep.id) { ChapterState() }
     with(result) {
-        LaunchedEffect(ep.id, ep.chapters, chapterImportRevision) {
+        LaunchedEffect(ep.id, ep.chapters, ep.embeddedChapters, chapterImportRevision) {
             chapterError = false
             savedImportUnavailable = false
             val local =

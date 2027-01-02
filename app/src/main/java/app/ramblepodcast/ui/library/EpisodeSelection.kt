@@ -1,21 +1,20 @@
 package app.ramblepodcast.ui.library
 
-import app.ramblepodcast.R
-import app.ramblepodcast.data.Feed
-import app.ramblepodcast.data.Store
 import androidx.compose.foundation.clickable
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
-
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import app.ramblepodcast.R
+import app.ramblepodcast.data.Feed
+import app.ramblepodcast.data.Store
 
 internal enum class EpisodeAction {
     DOWNLOAD,
@@ -104,18 +103,30 @@ internal fun SelectionBar(
     }
 }
 
-
 @Composable
-private fun RowScope.LabeledSelectionAction(icon: Int, label: String, active: Boolean, action: () -> Unit, enabled: Boolean) {
+private fun RowScope.LabeledSelectionAction(
+    icon: Int,
+    label: String,
+    active: Boolean,
+    action: () -> Unit,
+    enabled: Boolean,
+) {
     val tint = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else .38f)
     Column(
-        Modifier.weight(1f).clickable(enabled = enabled, role = Role.Button, onClick = action)
+        Modifier.weight(1f)
+            .clickable(enabled = enabled, role = Role.Button, onClick = action)
             .semantics { if (active) stateDescription = "All selected" }
-            .heightIn(min = 52.dp).padding(vertical = 4.dp),
+            .heightIn(min = 52.dp)
+            .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
     ) {
         Icon(painterResource(icon), null, Modifier.size(24.dp), tint = tint)
-        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center, color = tint)
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
+            color = tint,
+        )
     }
 }

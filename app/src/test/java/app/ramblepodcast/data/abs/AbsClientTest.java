@@ -105,8 +105,10 @@ public class AbsClientTest {
                                 items.put(book("ebook", 0));
                             } else {
                                 JSONObject item = book("second-page", 9);
-                                item.getJSONObject("media").getJSONObject("metadata")
-                                        .put("publishedDate", "2022-04-16").put("publishedYear", "2022");
+                                item.getJSONObject("media")
+                                        .getJSONObject("metadata")
+                                        .put("publishedDate", "2022-04-16")
+                                        .put("publishedYear", "2022");
                                 items.put(item);
                             }
                             return bytes(new JSONObject().put("results", items).put("total", 101));
@@ -122,67 +124,120 @@ public class AbsClientTest {
     }
 
     @Test
-    public void readsMinifiedSeriesSequenceAndUsesStructuredMetadataWhenAmbiguous() throws Exception {
+    public void readsMinifiedSeriesSequenceAndUsesStructuredMetadataWhenAmbiguous()
+            throws Exception {
         List<String> requests = new ArrayList<>();
-        AbsClient client = new AbsClient("https://abs.example.test", "fake", "", null,
-                (base, method, path, body, bearer, refresh, login, limit) -> {
-                    requests.add(path);
-                    if (path.equals("/api/libraries")) return bytes(libraries());
-                    if (path.startsWith("/api/libraries/books/items?")) {
-                        JSONArray items = new JSONArray();
-                        for (String[] row : new String[][] {
-                                {"five", "Sword Art Online #5"},
-                                {"six", "Sword Art Online #6"},
-                                {"fraction", "Sword Art Online #5.5"},
-                                {"comma", "The Good, the Bad #10"},
-                                {"multiple", "Series B #7, Series A #2"},
-                                {"legacy", "Legacy Series"},
-                                {"offline", "Ambiguous, Other #1"},
-                                {"standalone", ""}}) {
-                            JSONObject item = book(row[0], 60);
-                            item.getJSONObject("media").getJSONObject("metadata").put("seriesName", row[1]);
-                            items.put(item);
-                        }
-                        return bytes(new JSONObject().put("results", items).put("total", items.length()));
-                    }
-                    JSONArray memberships = new JSONArray();
-                    if (path.contains("/comma?"))
-                        memberships.put(new JSONObject().put("name", "The Good, the Bad").put("sequence", "10"));
-                    else if (path.contains("/multiple?"))
-                        memberships.put(new JSONObject().put("name", "Series B").put("sequence", "7"))
-                                .put(new JSONObject().put("name", "Series A").put("sequence", "2"));
-                    else if (path.contains("/legacy?"))
-                        memberships.put(new JSONObject().put("name", "Legacy Series").put("sequence", "3"));
-                    else throw new AbsClient.HttpError(404);
-                    return bytes(new JSONObject().put("media", new JSONObject().put("metadata",
-                            new JSONObject().put("series", memberships))));
-                });
+        AbsClient client =
+                new AbsClient(
+                        "https://abs.example.test",
+                        "fake",
+                        "",
+                        null,
+                        (base, method, path, body, bearer, refresh, login, limit) -> {
+                            requests.add(path);
+                            if (path.equals("/api/libraries")) return bytes(libraries());
+                            if (path.startsWith("/api/libraries/books/items?")) {
+                                JSONArray items = new JSONArray();
+                                for (String[] row :
+                                        new String[][] {
+                                            {"five", "Sword Art Online #5"},
+                                            {"six", "Sword Art Online #6"},
+                                            {"fraction", "Sword Art Online #5.5"},
+                                            {"comma", "The Good, the Bad #10"},
+                                            {"multiple", "Series B #7, Series A #2"},
+                                            {"legacy", "Legacy Series"},
+                                            {"offline", "Ambiguous, Other #1"},
+                                            {"standalone", ""}
+                                        }) {
+                                    JSONObject item = book(row[0], 60);
+                                    item.getJSONObject("media")
+                                            .getJSONObject("metadata")
+                                            .put("seriesName", row[1]);
+                                    items.put(item);
+                                }
+                                return bytes(
+                                        new JSONObject()
+                                                .put("results", items)
+                                                .put("total", items.length()));
+                            }
+                            JSONArray memberships = new JSONArray();
+                            if (path.contains("/comma?"))
+                                memberships.put(
+                                        new JSONObject()
+                                                .put("name", "The Good, the Bad")
+                                                .put("sequence", "10"));
+                            else if (path.contains("/multiple?"))
+                                memberships
+                                        .put(
+                                                new JSONObject()
+                                                        .put("name", "Series B")
+                                                        .put("sequence", "7"))
+                                        .put(
+                                                new JSONObject()
+                                                        .put("name", "Series A")
+                                                        .put("sequence", "2"));
+                            else if (path.contains("/legacy?"))
+                                memberships.put(
+                                        new JSONObject()
+                                                .put("name", "Legacy Series")
+                                                .put("sequence", "3"));
+                            else throw new AbsClient.HttpError(404);
+                            return bytes(
+                                    new JSONObject()
+                                            .put(
+                                                    "media",
+                                                    new JSONObject()
+                                                            .put(
+                                                                    "metadata",
+                                                                    new JSONObject()
+                                                                            .put(
+                                                                                    "series",
+                                                                                    memberships))));
+                        });
         JSONArray books = client.books();
         assertEquals(8, books.length());
         String[][] expected = {
-                {"Sword Art Online", "5"}, {"Sword Art Online", "6"}, {"Sword Art Online", "5.5"},
-                {"The Good, the Bad", "10"}, {"Series B", "7"}, {"Legacy Series", "3"},
-                {"", ""}, {"", ""}};
+            {"Sword Art Online", "5"}, {"Sword Art Online", "6"}, {"Sword Art Online", "5.5"},
+            {"The Good, the Bad", "10"}, {"Series B", "7"}, {"Legacy Series", "3"},
+            {"", ""}, {"", ""}
+        };
         for (int i = 0; i < expected.length; i++) {
             assertEquals(expected[i][0], books.getJSONObject(i).getString("seriesName"));
             assertEquals(expected[i][1], books.getJSONObject(i).getString("seriesSequence"));
         }
         // One list request, one libraries request, and only four ambiguous-item detail calls.
         assertEquals(6, requests.size());
-        assertFalse(requests.stream().anyMatch(path -> path.contains("/five?") || path.contains("/six?")));
+        assertFalse(
+                requests.stream()
+                        .anyMatch(path -> path.contains("/five?") || path.contains("/six?")));
     }
 
     @Test
     public void fullReleaseDateTakesPriorityAndYearOnlyIsAChronologicalFallback() throws Exception {
-        assertEquals("2020-06-07T00:00:00Z", AbsClient.releaseDate(
-                new JSONObject().put("publishedDate", "2020-06-07").put("publishedYear", "2019")));
-        assertEquals("2020-06-07T00:00:00Z", AbsClient.releaseDate(
-                new JSONObject().put("publishedDate", "2020-06-07T02:00:00+02:00")));
-        assertEquals("1999-01-01T00:00:00Z", AbsClient.releaseDate(
-                new JSONObject().put("publishedDate", JSONObject.NULL).put("publishedYear", "1999")));
-        assertEquals("2018-01-01T00:00:00Z", AbsClient.releaseDate(
-                new JSONObject().put("publishedDate", "2018-02-31").put("publishedYear", "2018")));
-        assertEquals("", AbsClient.releaseDate(new JSONObject().put("publishedYear", JSONObject.NULL)));
+        assertEquals(
+                "2020-06-07T00:00:00Z",
+                AbsClient.releaseDate(
+                        new JSONObject()
+                                .put("publishedDate", "2020-06-07")
+                                .put("publishedYear", "2019")));
+        assertEquals(
+                "2020-06-07T00:00:00Z",
+                AbsClient.releaseDate(
+                        new JSONObject().put("publishedDate", "2020-06-07T02:00:00+02:00")));
+        assertEquals(
+                "1999-01-01T00:00:00Z",
+                AbsClient.releaseDate(
+                        new JSONObject()
+                                .put("publishedDate", JSONObject.NULL)
+                                .put("publishedYear", "1999")));
+        assertEquals(
+                "2018-01-01T00:00:00Z",
+                AbsClient.releaseDate(
+                        new JSONObject()
+                                .put("publishedDate", "2018-02-31")
+                                .put("publishedYear", "2018")));
+        assertEquals(
+                "", AbsClient.releaseDate(new JSONObject().put("publishedYear", JSONObject.NULL)));
         assertEquals("", AbsClient.releaseDate(new JSONObject().put("publishedYear", "unknown")));
         assertEquals("", AbsClient.releaseDate(new JSONObject().put("publishedYear", "0000")));
         assertEquals("", AbsClient.releaseDate(new JSONObject().put("addedAt", 123456789L)));
@@ -383,5 +438,23 @@ public class AbsClientTest {
         assertTrue(AbsProgress.localWins(300, 100, 200)); // later user seek (including backwards)
         assertFalse(AbsProgress.localWins(200, 100, 300)); // newer server completion or seek
         assertTrue(AbsProgress.localWins(110, 500, 500)); // unchanged server, clock skew
+    }
+
+    @Test
+    public void onlyNotFoundMeansNoBookProgress() throws Exception {
+        for (String response :
+                new String[] {
+                    "", "{}", "{\"libraryItemId\":\"other\",\"currentTime\":0,\"isFinished\":false}"
+                }) {
+            AbsClient client =
+                    new AbsClient(
+                            "https://abs.example.test",
+                            "fake",
+                            "",
+                            null,
+                            (host, method, path, body, bearer, refresh, login, limit) ->
+                                    response.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThrows(java.io.IOException.class, () -> client.progress("bookA"));
+        }
     }
 }

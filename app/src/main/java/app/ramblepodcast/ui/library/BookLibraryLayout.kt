@@ -16,15 +16,36 @@ internal object BookLibraryLayout {
     fun cardSize(sidebarDp: Float, availableHeightDp: Float): Float =
         min((sidebarDp - 16f).coerceAtLeast(0f), (availableHeightDp * .55f).coerceAtLeast(0f))
 
-
     fun target(
-        hingeLeft: Float, hingeTop: Float, hingeRight: Float, hingeBottom: Float,
-        rowLeft: Float, rowTop: Float, rowWidth: Float, rowHeight: Float,
-        density: Float, rtl: Boolean = false,
+        hingeLeft: Float,
+        hingeTop: Float,
+        hingeRight: Float,
+        hingeBottom: Float,
+        rowLeft: Float,
+        rowTop: Float,
+        rowWidth: Float,
+        rowHeight: Float,
+        density: Float,
+        rtl: Boolean = false,
     ): LibraryBookSplit? {
-        if (rowWidth <= 0f || rowHeight <= 0f || density <= 0f ||
-            !listOf(hingeLeft, hingeTop, hingeRight, hingeBottom, rowLeft, rowTop,
-                rowWidth, rowHeight, density).all { it.isFinite() }) return null
+        if (
+            rowWidth <= 0f ||
+                rowHeight <= 0f ||
+                density <= 0f ||
+                !listOf(
+                        hingeLeft,
+                        hingeTop,
+                        hingeRight,
+                        hingeBottom,
+                        rowLeft,
+                        rowTop,
+                        rowWidth,
+                        rowHeight,
+                        density,
+                    )
+                    .all { it.isFinite() }
+        )
+            return null
         // A book fold must cross the actual content row, not merely the activity.
         val sharedHeight = min(hingeBottom, rowTop + rowHeight) - max(hingeTop, rowTop)
         if (sharedHeight < rowHeight * .95f || hingeRight < hingeLeft) return null
@@ -37,10 +58,17 @@ internal object BookLibraryLayout {
         return LibraryBookSplit(physicalStart, divider)
     }
 
-    fun blend(flatWidth: Float, flatDivider: Float, book: LibraryBookSplit?, progress: Float): LibraryBookSplit {
+    fun blend(
+        flatWidth: Float,
+        flatDivider: Float,
+        book: LibraryBookSplit?,
+        progress: Float,
+    ): LibraryBookSplit {
         if (book == null || !progress.isFinite()) return LibraryBookSplit(flatWidth, flatDivider)
         val t = progress.coerceIn(0f, 1f)
-        return LibraryBookSplit(flatWidth + (book.startWidth - flatWidth) * t,
-            flatDivider + (book.dividerWidth - flatDivider) * t)
+        return LibraryBookSplit(
+            flatWidth + (book.startWidth - flatWidth) * t,
+            flatDivider + (book.dividerWidth - flatDivider) * t,
+        )
     }
 }

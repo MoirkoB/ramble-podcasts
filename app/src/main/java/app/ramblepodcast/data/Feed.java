@@ -22,8 +22,7 @@ import java.util.regex.Pattern;
 
 /** Local, bounded parsing for an RSS feed with audio enclosures and optional chapter metadata. */
 public final class Feed {
-    private static final Pattern IMAGE_WIDTH =
-            Pattern.compile("(\\S+?)\\s+(\\d{1,7})w\\s*(?:,|$)");
+    private static final Pattern IMAGE_WIDTH = Pattern.compile("(\\S+?)\\s+(\\d{1,7})w\\s*(?:,|$)");
     private static final Pattern INTEGER_PART = Pattern.compile("[0-9]+");
     private static final Pattern SECOND_PART = Pattern.compile("[0-9]+(?:\\.[0-9]+)?");
     private static final long FEED_LIMIT = 24 * 1024 * 1024;
@@ -141,20 +140,70 @@ public final class Feed {
                 List<Chapter> embeddedChapters,
                 List<String> artworkUrls,
                 String originalId) {
-            this(id, title, description, artwork, audio, chapters, date, durationMs, lengthBytes,
-                    embeddedChapters, artworkUrls, originalId, "");
+            this(
+                    id,
+                    title,
+                    description,
+                    artwork,
+                    audio,
+                    chapters,
+                    date,
+                    durationMs,
+                    lengthBytes,
+                    embeddedChapters,
+                    artworkUrls,
+                    originalId,
+                    "");
         }
 
-        Episode(String id, String title, String description, String artwork, String audio, String chapters,
-                String date, long durationMs, long lengthBytes, List<Chapter> embeddedChapters,
-                List<String> artworkUrls, String originalId, String author) {
-            this(id, title, description, artwork, audio, chapters, date, durationMs, lengthBytes,
-                    embeddedChapters, artworkUrls, originalId, author, "", "");
+        Episode(
+                String id,
+                String title,
+                String description,
+                String artwork,
+                String audio,
+                String chapters,
+                String date,
+                long durationMs,
+                long lengthBytes,
+                List<Chapter> embeddedChapters,
+                List<String> artworkUrls,
+                String originalId,
+                String author) {
+            this(
+                    id,
+                    title,
+                    description,
+                    artwork,
+                    audio,
+                    chapters,
+                    date,
+                    durationMs,
+                    lengthBytes,
+                    embeddedChapters,
+                    artworkUrls,
+                    originalId,
+                    author,
+                    "",
+                    "");
         }
 
-        public Episode(String id, String title, String description, String artwork, String audio, String chapters,
-                String date, long durationMs, long lengthBytes, List<Chapter> embeddedChapters,
-                List<String> artworkUrls, String originalId, String author, String seriesName, String seriesSequence) {
+        public Episode(
+                String id,
+                String title,
+                String description,
+                String artwork,
+                String audio,
+                String chapters,
+                String date,
+                long durationMs,
+                long lengthBytes,
+                List<Chapter> embeddedChapters,
+                List<String> artworkUrls,
+                String originalId,
+                String author,
+                String seriesName,
+                String seriesSequence) {
             this.seriesName = seriesName == null ? "" : seriesName.trim();
             this.seriesSequence = seriesSequence == null ? "" : seriesSequence.trim();
             this.author = author;

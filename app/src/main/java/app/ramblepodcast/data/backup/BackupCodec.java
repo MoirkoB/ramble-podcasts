@@ -234,8 +234,11 @@ public final class BackupCodec {
             return PodcastSpeed.accepts(key) ? PodcastSpeed.read(value) : null;
         }
         if (!"library".equals(kind)) return null;
-        if (key.startsWith("pos:abs:") || key.startsWith("duration:abs:") || key.startsWith("played:abs:")) return null;
-        if ("last".equals(key) && value instanceof String && ((String) value).startsWith("abs:")) return null;
+        if (key.startsWith("pos:abs:")
+                || key.startsWith("duration:abs:")
+                || key.startsWith("played:abs:")) return null;
+        if ("last".equals(key) && value instanceof String && ((String) value).startsWith("abs:"))
+            return null;
         if (FLAGS.contains(key)) return value instanceof Boolean ? value : null;
         if ("last".equals(key))
             return value instanceof String && ((String) value).matches(ID) ? value : null;

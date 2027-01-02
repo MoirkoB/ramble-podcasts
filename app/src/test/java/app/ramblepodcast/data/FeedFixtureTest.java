@@ -15,13 +15,13 @@ public final class FeedFixtureTest {
                     + " xmlns:content='http://purl.org/rss/1.0/modules/content/'><channel>";
     private static final String FIRST =
             "<item><guid isPermaLink='false'>private-id</guid><title>First &amp;"
-                + " foremost</title><description>short</description><content:encoded><![CDATA[<p>Full"
-                + " notes</p>]]></content:encoded><i:duration>1:09.250</i:duration><i:image"
-                + " href='art/first.jpg'/><enclosure url='audio/first.mp3?access=private&amp;n=4'"
-                + " length='5440000000' type='audio/mpeg'/><p:chapters url='../chapters/first.json'"
-                + " type='application/json+chapters'/><psc:chapters><psc:chapter start='00:15.5'"
-                + " title='First point'/><psc:chapter start='00:00' title='Opening'"
-                + " /></psc:chapters><pubDate>Sat, 19 Dec 2026 15:00:00 GMT</pubDate></item>";
+                    + " foremost</title><description>short</description><content:encoded><![CDATA[<p>Full"
+                    + " notes</p>]]></content:encoded><i:duration>1:09.250</i:duration><i:image"
+                    + " href='art/first.jpg'/><enclosure url='audio/first.mp3?access=private&amp;n=4'"
+                    + " length='5440000000' type='audio/mpeg'/><p:chapters url='../chapters/first.json'"
+                    + " type='application/json+chapters'/><psc:chapters><psc:chapter start='00:15.5'"
+                    + " title='First point'/><psc:chapter start='00:00' title='Opening'"
+                    + " /></psc:chapters><pubDate>Sat, 19 Dec 2026 15:00:00 GMT</pubDate></item>";
     private static final String SECOND =
             "<item><title>Second</title><enclosure"
                     + " url='https://cdn.example.test/second.mp3'/></item>";
@@ -92,10 +92,10 @@ public final class FeedFixtureTest {
                 Feed.parseChapters(
                         bytes(
                                 "\uFEFF"
-                                    + "{\"version\":\"1.2.0\",\"chapters\":[{\"startTime\":16.125,\"title\":\"Middle\"},"
-                                    + "{\"startTime\":0,\"title\":\"Start\",\"img\":\"art/chapter.png\"},"
-                                    + "{\"startTime\":3,\"title\":\"Hidden\",\"hidden\":true},"
-                                    + "{\"startTime\":-2,\"title\":\"Invalid\"}]}"),
+                                        + "{\"version\":\"1.2.0\",\"chapters\":[{\"startTime\":16.125,\"title\":\"Middle\"},"
+                                        + "{\"startTime\":0,\"title\":\"Start\",\"img\":\"art/chapter.png\"},"
+                                        + "{\"startTime\":3,\"title\":\"Hidden\",\"hidden\":true},"
+                                        + "{\"startTime\":-2,\"title\":\"Invalid\"}]}"),
                         "text/plain",
                         BASE);
         check(

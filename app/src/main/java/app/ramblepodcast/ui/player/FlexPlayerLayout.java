@@ -5,13 +5,31 @@ final class FlexPlayerLayout {
     private FlexPlayerLayout() {}
 
     /** A zero-height crease is valid. An out-of-window/non-spanning feature is not. */
-    static boolean intersects(float left, float top, float right, float bottom,
-            float windowX, float windowY, float width, float height) {
-        return Float.isFinite(left) && Float.isFinite(top) && Float.isFinite(right)
-                && Float.isFinite(bottom) && Float.isFinite(windowX) && Float.isFinite(windowY)
-                && Float.isFinite(width) && Float.isFinite(height) && width > 0 && height > 0 && right > left && bottom >= top
-                && left <= windowX + 1 && right >= windowX + width - 1
-                && top > windowY && bottom < windowY + height;
+    static boolean intersects(
+            float left,
+            float top,
+            float right,
+            float bottom,
+            float windowX,
+            float windowY,
+            float width,
+            float height) {
+        return Float.isFinite(left)
+                && Float.isFinite(top)
+                && Float.isFinite(right)
+                && Float.isFinite(bottom)
+                && Float.isFinite(windowX)
+                && Float.isFinite(windowY)
+                && Float.isFinite(width)
+                && Float.isFinite(height)
+                && width > 0
+                && height > 0
+                && right > left
+                && bottom >= top
+                && left <= windowX + 1
+                && right >= windowX + width - 1
+                && top > windowY
+                && bottom < windowY + height;
     }
 
     static int animatedLowerStart(int height, float lower, float progress) {
@@ -19,7 +37,8 @@ final class FlexPlayerLayout {
     }
 
     /** The normal player is bottom-packed. Tabletop centers the same content in the lower pane. */
-    static Plan plan(int height, int contentsHeight, int gap, float upper, float lower, float progress) {
+    static Plan plan(
+            int height, int contentsHeight, int gap, float upper, float lower, float progress) {
         int content = Math.max(0, Math.min(height, contentsHeight));
         float t = clamp(progress, 0, 1);
         float bottom = clamp(lower, 0, height);
@@ -28,18 +47,30 @@ final class FlexPlayerLayout {
         float foldedY = Math.max(bottom, bottom + (height - bottom - content) / 2f);
         // During a transition content can be taller than the eventual lower pane. The
         // caller constrains measurement progressively; clamp to the currently visible region.
-        int detailsY = Math.round(clamp(flatY + (foldedY - flatY) * t,
-                Math.min(animatedLowerStart(height, lower, t), height - content), height - content));
+        int detailsY =
+                Math.round(
+                        clamp(
+                                flatY + (foldedY - flatY) * t,
+                                Math.min(animatedLowerStart(height, lower, t), height - content),
+                                height - content));
         float flatArt = Math.max(0, flatY - gap);
         float foldedArt = Math.min(top, Math.max(0, foldedY - gap));
-        int coverHeight = Math.round(clamp(flatArt + (foldedArt - flatArt) * t,
-                0, Math.max(0, detailsY - gap)));
+        int coverHeight =
+                Math.round(
+                        clamp(flatArt + (foldedArt - flatArt) * t, 0, Math.max(0, detailsY - gap)));
         return new Plan(coverHeight, detailsY);
     }
 
     /** Wide flat dual-pane geometry is exactly preserved at t=0, including swap. */
-    static Regions regions(int width, int height, int spacing, int peekOffset,
-            int openOffset, int notesOffset, boolean swapped, float progress) {
+    static Regions regions(
+            int width,
+            int height,
+            int spacing,
+            int peekOffset,
+            int openOffset,
+            int notesOffset,
+            boolean swapped,
+            float progress) {
         final int flatPlayer = Math.max(0, width - spacing) / 2;
         final int flatNotes = Math.max(0, width - flatPlayer - spacing);
         final float t = clamp(progress, 0, 1);
@@ -49,15 +80,26 @@ final class FlexPlayerLayout {
         float horizontal = wideProgress(t);
         return new Regions(
                 mix(swapped ? flatNotes + spacing : 0, 0, horizontal),
-                mix(flatPlayer, width, horizontal), mix(height, peekOffset, horizontal),
+                mix(flatPlayer, width, horizontal),
+                mix(height, peekOffset, horizontal),
                 mix(swapped ? 0 : flatPlayer + spacing, 0, horizontal),
-                mix(0, notesOffset, vertical), mix(flatNotes, width, horizontal),
+                mix(0, notesOffset, vertical),
+                mix(flatNotes, width, horizontal),
                 mix(height, Math.max(0, height - openOffset), horizontal));
     }
 
     /** Upper art/info and lower transport positions, using each measured child's size. */
-    static WideContent wideContent(int width, int height, int metaWidth, int metaHeight,
-            int controlWidth, int controlHeight, int gap, float upper, float lower, float progress) {
+    static WideContent wideContent(
+            int width,
+            int height,
+            int metaWidth,
+            int metaHeight,
+            int controlWidth,
+            int controlHeight,
+            int gap,
+            float upper,
+            float lower,
+            float progress) {
         float t = clamp(progress, 0, 1);
         int up = Math.round(clamp(upper, 0, height));
         int lo = Math.round(clamp(lower, up, height));
@@ -77,29 +119,58 @@ final class FlexPlayerLayout {
         int controlY = mix(Math.max(0, height - controlHeight), foldedControlY, transport);
         int controlX = (width - controlWidth) / 2;
         if (metaX < controlX + controlWidth && metaX + metaWidth > controlX) {
-            controlY = Math.min(Math.max(0, height - controlHeight), Math.max(controlY, metaY + metaHeight));
+            controlY =
+                    Math.min(
+                            Math.max(0, height - controlHeight),
+                            Math.max(controlY, metaY + metaHeight));
         }
         return new WideContent(coverW, coverH, metaX, metaY, controlX, controlY);
     }
 
-    static float wideProgress(float progress) { return clamp((progress - .35f) / .65f, 0, 1); }
-    static float wideHorizontal(float progress) { return clamp(progress / .45f, 0, 1); }
+    static float wideProgress(float progress) {
+        return clamp((progress - .35f) / .65f, 0, 1);
+    }
 
-    private static int mix(int a, int b, float t) { return Math.round(a + (b - a) * t); }
+    static float wideHorizontal(float progress) {
+        return clamp(progress / .45f, 0, 1);
+    }
+
+    private static int mix(int a, int b, float t) {
+        return Math.round(a + (b - a) * t);
+    }
 
     static final class Regions {
         final int playerX, playerWidth, playerHeight, notesX, notesY, notesWidth, notesHeight;
-        Regions(int playerX, int playerWidth, int playerHeight, int notesX, int notesY, int notesWidth, int notesHeight) {
-            this.playerX = playerX; this.playerWidth = playerWidth; this.playerHeight = playerHeight;
-            this.notesX = notesX; this.notesY = notesY; this.notesWidth = notesWidth; this.notesHeight = notesHeight;
+
+        Regions(
+                int playerX,
+                int playerWidth,
+                int playerHeight,
+                int notesX,
+                int notesY,
+                int notesWidth,
+                int notesHeight) {
+            this.playerX = playerX;
+            this.playerWidth = playerWidth;
+            this.playerHeight = playerHeight;
+            this.notesX = notesX;
+            this.notesY = notesY;
+            this.notesWidth = notesWidth;
+            this.notesHeight = notesHeight;
         }
     }
 
     static final class WideContent {
         final int coverWidth, coverHeight, metaX, metaY, controlX, controlY;
-        WideContent(int coverWidth, int coverHeight, int metaX, int metaY, int controlX, int controlY) {
-            this.coverWidth = coverWidth; this.coverHeight = coverHeight; this.metaX = metaX;
-            this.metaY = metaY; this.controlX = controlX; this.controlY = controlY;
+
+        WideContent(
+                int coverWidth, int coverHeight, int metaX, int metaY, int controlX, int controlY) {
+            this.coverWidth = coverWidth;
+            this.coverHeight = coverHeight;
+            this.metaX = metaX;
+            this.metaY = metaY;
+            this.controlX = controlX;
+            this.controlY = controlY;
         }
     }
 
@@ -110,6 +181,7 @@ final class FlexPlayerLayout {
     static final class Plan {
         final int coverHeight;
         final int detailsY;
+
         Plan(int coverHeight, int detailsY) {
             this.coverHeight = coverHeight;
             this.detailsY = detailsY;

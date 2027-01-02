@@ -82,8 +82,10 @@ public final class BackupCodecTest {
         Map<String, Object> oldSettings = new HashMap<>();
         oldSettings.put("audiobookChapterProgress", false);
         oldSettings.put("openPlayerOnLaunch", true);
-        byte[] backup = BackupCodec.write(new BackupCodec.Document(
-                Collections.emptyList(), oldSettings, Collections.emptyMap()));
+        byte[] backup =
+                BackupCodec.write(
+                        new BackupCodec.Document(
+                                Collections.emptyList(), oldSettings, Collections.emptyMap()));
         BackupCodec.Document decoded = BackupCodec.read(new ByteArrayInputStream(backup));
         assertFalse(decoded.library.containsKey("audiobookChapterProgress"));
         assertFalse(decoded.library.containsKey("openPlayerOnLaunch"));
@@ -122,15 +124,21 @@ public final class BackupCodecTest {
             root.put("detachedLegacyKey", invalid);
             assertThrows(
                     IOException.class,
-                    () -> BackupCodec.read(new ByteArrayInputStream(
-                            root.toString().getBytes(StandardCharsets.UTF_8))));
+                    () ->
+                            BackupCodec.read(
+                                    new ByteArrayInputStream(
+                                            root.toString().getBytes(StandardCharsets.UTF_8))));
         }
-        for (BackupCodec.FeedRecord conflict : Arrays.asList(
-                new BackupCodec.FeedRecord(
-                        url, "", "", new SubscriptionVisibility(false, false), false),
-                new BackupCodec.FeedRecord(
-                        "https://example.net/another", "", "",
-                        new SubscriptionVisibility(true, true), true))) {
+        for (BackupCodec.FeedRecord conflict :
+                Arrays.asList(
+                        new BackupCodec.FeedRecord(
+                                url, "", "", new SubscriptionVisibility(false, false), false),
+                        new BackupCodec.FeedRecord(
+                                "https://example.net/another",
+                                "",
+                                "",
+                                new SubscriptionVisibility(true, true),
+                                true))) {
             BackupCodec.Document withFeed =
                     new BackupCodec.Document(
                             Collections.singletonList(conflict),
@@ -142,8 +150,10 @@ public final class BackupCodecTest {
             backup.put("detachedLegacyKey", key);
             assertThrows(
                     IOException.class,
-                    () -> BackupCodec.read(new ByteArrayInputStream(
-                            backup.toString().getBytes(StandardCharsets.UTF_8))));
+                    () ->
+                            BackupCodec.read(
+                                    new ByteArrayInputStream(
+                                            backup.toString().getBytes(StandardCharsets.UTF_8))));
         }
     }
 

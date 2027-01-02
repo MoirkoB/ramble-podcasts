@@ -86,7 +86,11 @@ public class OfflineBookTest {
         // Older versions could write a malformed manifest. Keep rejecting it on read.
         JSONArray bad = new JSONArray();
         for (AbsClient.Track t : invalid)
-            bad.put(new JSONObject().put("offset", t.offset).put("duration", t.duration).put("bytes", 1));
+            bad.put(
+                    new JSONObject()
+                            .put("offset", t.offset)
+                            .put("duration", t.duration)
+                            .put("bytes", 1));
         OfflineBook.atomicJson(new File(dir, "book.json"), new JSONObject().put("tracks", bad));
         assertNull(OfflineBook.read(dir));
     }
@@ -97,7 +101,8 @@ public class OfflineBookTest {
         Files.write(OfflineBook.trackFile(dir, 0).toPath(), new byte[] {1});
         OfflineBook.commit(dir, List.of(track(0, 1000, 1)), null);
         assertThrows(java.io.IOException.class, () -> OfflineBook.commit(dir, List.of(), null));
-        assertThrows(java.io.IOException.class,
+        assertThrows(
+                java.io.IOException.class,
                 () -> OfflineBook.commit(dir, List.of(track(0, 0, 1)), null));
         assertEquals(1000, OfflineBook.read(dir).tracks.get(0).duration);
     }

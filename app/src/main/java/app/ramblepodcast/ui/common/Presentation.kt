@@ -1,18 +1,19 @@
 package app.ramblepodcast.ui.common
 
-import kotlin.math.roundToLong
 import kotlin.math.floor
+import kotlin.math.roundToLong
 
 /** Presentation rules shared by list and dock; unknown times stay unknown. */
 internal fun remainingLabel(duration: Long, position: Long, book: Boolean = false): String {
     if (duration <= 0L) return ""
     val remaining = duration - position.coerceIn(0L, duration)
     val minutes = (remaining / 60000.0).roundToLong().coerceAtLeast(0)
-    val time = when {
-        remaining < 60_000 -> "${(remaining + 999) / 1000}s"
-        minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
-        else -> "${minutes}m"
-    }
+    val time =
+        when {
+            remaining < 60_000 -> "${(remaining + 999) / 1000}s"
+            minutes >= 60 -> "${minutes / 60}h ${minutes % 60}m"
+            else -> "${minutes}m"
+        }
     return when {
         book -> "$time left in book"
         position > 0L -> "$time left"
@@ -30,7 +31,11 @@ internal fun roomyLayout(width: Float, height: Float, fontScale: Float): Boolean
 /** Continuous physical page position. Nearest-page changes at ±0.5 are seamless. */
 internal data class SubscriptionPalettePosition(val left: Int, val right: Int, val fraction: Float)
 
-internal fun subscriptionPalettePosition(page: Int, offset: Float, count: Int): SubscriptionPalettePosition {
+internal fun subscriptionPalettePosition(
+    page: Int,
+    offset: Float,
+    count: Int,
+): SubscriptionPalettePosition {
     if (count <= 1) return SubscriptionPalettePosition(0, 0, 0f)
     val position = (page + offset).coerceIn(0f, (count - 1).toFloat())
     val left = floor(position).toInt()

@@ -1,5 +1,13 @@
 # Changes
 
+## 2.1.1
+
+- Protect Audiobookshelf listening history when the server returns incomplete, ambiguous or mismatched progress. Keep valid updates for other books.
+- Recheck Hardcover progress before the first automatic update. Preserve intentional seeks on established matches and refresh the settings screen when local data changes.
+- Keep audiobook chapter selection consistent across the mini-player and full player. Refresh embedded chapters and download warnings when the episode changes.
+- Allow a fresh download if Android removes a cached update before installation.
+- Clean up unused code and resources, consolidate refresh logic and update the release shrinker for Kotlin 2.4.
+
 ## 2.1.0
 
 - Optional Hardcover sync for audiobooks. Sends whole-book progress as whole percentages, automatically matches unambiguous currently-reading books, and lets you choose or change matches manually. Uses Hardcover OAuth and retries offline updates.

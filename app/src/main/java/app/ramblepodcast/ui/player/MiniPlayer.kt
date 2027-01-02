@@ -1,14 +1,5 @@
 package app.ramblepodcast.ui.player
 
-import app.ramblepodcast.R
-import app.ramblepodcast.data.Feed
-import app.ramblepodcast.data.Store
-import app.ramblepodcast.playback.ListeningProgress
-import app.ramblepodcast.ui.common.Art
-import app.ramblepodcast.ui.common.EpisodeArtworkTheme
-import app.ramblepodcast.ui.common.remainingLabel
-import kotlin.math.roundToLong
-
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.os.SystemClock
@@ -26,10 +17,18 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.ramblepodcast.R
+import app.ramblepodcast.data.Feed
+import app.ramblepodcast.data.Store
+import app.ramblepodcast.playback.ListeningProgress
+import app.ramblepodcast.ui.common.Art
+import app.ramblepodcast.ui.common.EpisodeArtworkTheme
+import app.ramblepodcast.ui.common.remainingLabel
+import kotlin.math.roundToLong
 import kotlinx.coroutines.delay
 
 @Composable
@@ -46,7 +45,10 @@ internal fun MiniPlayerBar(
     remaining: String = "",
 ) {
     EpisodeArtworkTheme(store, ep) {
-        Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = modifier.fillMaxWidth()) {
+        Surface(
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            modifier = modifier.fillMaxWidth(),
+        ) {
             Column(
                 Modifier.fillMaxWidth().navigationBarsPadding(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -79,19 +81,40 @@ internal fun MiniPlayerBar(
                         )
                         if (subtitle.isNotBlank() || remaining.isNotBlank()) {
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
-                                val compact = maxWidth.value / androidx.compose.ui.platform.LocalDensity.current.fontScale < 180f
-                                val timeText = if (compact) remaining.removeSuffix(" in book") else remaining
-                                val ink = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = .85f)
+                                val compact =
+                                    maxWidth.value /
+                                        androidx.compose.ui.platform.LocalDensity.current
+                                            .fontScale < 180f
+                                val timeText =
+                                    if (compact) remaining.removeSuffix(" in book") else remaining
+                                val ink =
+                                    MaterialTheme.colorScheme.onSecondaryContainer.copy(
+                                        alpha = .85f
+                                    )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (subtitle.isNotBlank())
-                                        Text(subtitle, Modifier.weight(1f, fill = false),
-                                            maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall, color = ink)
+                                        Text(
+                                            subtitle,
+                                            Modifier.weight(1f, fill = false),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ink,
+                                        )
                                     if (subtitle.isNotBlank() && timeText.isNotBlank())
-                                        Text(" · ", style = MaterialTheme.typography.bodySmall, color = ink)
+                                        Text(
+                                            " · ",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ink,
+                                        )
                                     if (timeText.isNotBlank())
-                                        Text(timeText, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                            style = MaterialTheme.typography.bodySmall, color = ink)
+                                        Text(
+                                            timeText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = ink,
+                                        )
                                 }
                             }
                         }
@@ -146,39 +169,76 @@ internal fun SidebarMiniPlayer(
                     // The drag handle and dismissal are overlaid so neither takes
                     // a full row away from the artwork, but their hit targets stay usable.
                     Spacer(Modifier.height(14.dp))
-                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    BoxWithConstraints(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         val artSize = minOf(maxHeight, maxWidth, artMax)
                         if (artSize > 0.dp)
-                            Art(store, ep.artwork, Modifier.size(artSize).then(open), ep.artworkUrls)
+                            Art(
+                                store,
+                                ep.artwork,
+                                Modifier.size(artSize).then(open),
+                                ep.artworkUrls,
+                            )
                     }
-                    Column(Modifier.fillMaxWidth().then(open), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.fillMaxWidth().then(open),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
-                            ep.title, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                            ep.title,
+                            maxLines = if (compact) 1 else 2,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                         )
                         val ink = scheme.onSecondaryContainer.copy(alpha = .85f)
                         if (subtitle.isNotBlank())
-                            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall, color = ink, textAlign = TextAlign.Center)
+                            Text(
+                                subtitle,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ink,
+                                textAlign = TextAlign.Center,
+                            )
                         if (remaining.isNotBlank())
-                            Text(remaining, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = MaterialTheme.typography.bodySmall, color = ink, textAlign = TextAlign.Center)
+                            Text(
+                                remaining,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ink,
+                                textAlign = TextAlign.Center,
+                            )
                     }
                     Spacer(Modifier.height(4.dp))
                     PlayerRingButton(isPlaying, progress, onToggle)
                 }
                 Box(
-                    Modifier.align(Alignment.TopCenter).size(width = 64.dp, height = 48.dp).then(open),
+                    Modifier.align(Alignment.TopCenter)
+                        .size(width = 64.dp, height = 48.dp)
+                        .then(open),
                     contentAlignment = Alignment.TopCenter,
                 ) {
-                    Spacer(Modifier.padding(top = 7.dp).size(36.dp, 4.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(scheme.onSecondaryContainer.copy(alpha = .45f)))
+                    Spacer(
+                        Modifier.padding(top = 7.dp)
+                            .size(36.dp, 4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(scheme.onSecondaryContainer.copy(alpha = .45f))
+                    )
                 }
-                IconButton(onClick = { onDismiss?.invoke() }, enabled = onDismiss != null,
-                    modifier = Modifier.align(Alignment.TopEnd)) {
-                    Icon(painterResource(R.drawable.ic_close_mini_player), "Stop playback and close player")
+                IconButton(
+                    onClick = { onDismiss?.invoke() },
+                    enabled = onDismiss != null,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_close_mini_player),
+                        "Stop playback and close player",
+                    )
                 }
             }
         }
@@ -251,19 +311,25 @@ internal fun miniPlayerProgress(
 
 @Composable
 internal fun miniPlayerSubtitle(
-    store: Store, ep: Feed.Episode?, progress: Float?, revision: Int, chapterRevision: Int,
+    store: Store,
+    ep: Feed.Episode?,
+    progress: Float?,
+    revision: Int,
+    chapterRevision: Int,
 ): Pair<String, String> {
     if (ep == null) return "" to ""
-    val duration = remember(ep.id, revision) { store.duration(ep.id).takeIf { it > 0 } ?: ep.durationMs }
-    val position = if (progress != null && duration > 0) (progress.toDouble() * duration).roundToLong()
+    val duration =
+        remember(ep.id, revision) { store.duration(ep.id).takeIf { it > 0 } ?: ep.durationMs }
+    val position =
+        if (progress != null && duration > 0) (progress.toDouble() * duration).roundToLong()
         else remember(ep.id, revision) { store.position(ep.id) }
     val book = Store.isAudiobook(ep.id)
-    val subtitle = if (book) {
-        val chapters = rememberChapters(store, ep, chapterRevision).chapters
-        val index = chapters.indexOfLast { it.startMs <= position }
-        if (index >= 0) chapters[index].title.ifBlank { "Chapter ${index + 1}" }
-        else ep.author
-    } else remember(ep.id, revision) { store.episodeShowName(ep.id) }
+    val subtitle =
+        if (book) {
+            val chapters = rememberChapters(store, ep, chapterRevision).chapters
+            val index = ChapterTimeline.currentIndex(chapters, position)
+            if (index >= 0) chapters[index].title.ifBlank { "Chapter ${index + 1}" } else ep.author
+        } else remember(ep.id, revision) { store.episodeShowName(ep.id) }
     val remaining = remainingLabel(duration, position.coerceAtLeast(1L), book)
     return subtitle to remaining
 }

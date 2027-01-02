@@ -2,9 +2,6 @@
 
 package app.ramblepodcast.ui.player
 
-import app.ramblepodcast.R
-import app.ramblepodcast.data.Feed
-
 import android.annotation.SuppressLint
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
@@ -29,9 +26,11 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import kotlin.coroutines.resume
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import app.ramblepodcast.R
+import app.ramblepodcast.data.Feed
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,8 +99,7 @@ internal fun CommentChaptersScreen(
         }
         if (podcastKey.isNotBlank()) {
             authorPreferences.edit {
-                if (handle.isEmpty()) remove(podcastKey)
-                else putString(podcastKey, handle)
+                if (handle.isEmpty()) remove(podcastKey) else putString(podcastKey, handle)
             }
         }
         activeAuthor = handle
@@ -109,14 +107,13 @@ internal fun CommentChaptersScreen(
         return true
     }
 
-    val target = targetUrl?.let {
-        if (searching) CommentChapters.parseVideo(it) else CommentChapters.parseLink(it)
-    }
+    val target =
+        targetUrl?.let {
+            if (searching) CommentChapters.parseVideo(it) else CommentChapters.parseLink(it)
+        }
     BackHandler {
         if (!importing) {
-            if (target != null) targetUrl = null
-            else if (searching) searching = false
-            else close()
+            if (target != null) targetUrl = null else if (searching) searching = false else close()
         }
     }
     if (target != null) {
@@ -241,7 +238,8 @@ internal fun CommentChaptersScreen(
                         enabled = input.isNotBlank() && !importing,
                         onClick = {
                             val link = CommentChapters.parseLink(input)
-                            if (link == null) error = "Use a link to the comment, not just the video."
+                            if (link == null)
+                                error = "Use a link to the comment, not just the video."
                             else if (selectAuthor()) targetUrl = link.url()
                         },
                     ) {
@@ -409,10 +407,11 @@ private fun VideoSearchBrowser(
 
     fun currentPage(view: WebView?, url: String?) {
         candidate = url?.let(CommentChapters::parseVideo)
-        if (candidate != null) view?.evaluateJavascript(
-            "document.querySelectorAll('video').forEach(v=>{v.muted=true;v.pause()})",
-            null,
-        )
+        if (candidate != null)
+            view?.evaluateJavascript(
+                "document.querySelectorAll('video').forEach(v=>{v.muted=true;v.pause()})",
+                null,
+            )
     }
 
     LaunchedEffect(browser, candidate?.video) {
@@ -450,7 +449,10 @@ private fun VideoSearchBrowser(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { search() }),
                 )
-                TextButton(onClick = { search() }, enabled = query.isNotBlank() && browser != null) {
+                TextButton(
+                    onClick = { search() },
+                    enabled = query.isNotBlank() && browser != null,
+                ) {
                     Text("Search")
                 }
             }
@@ -467,57 +469,60 @@ private fun VideoSearchBrowser(
                 FilledTonalButton(
                     onClick = { latestSelected(video) },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                ) { Text("Use this video") }
+                ) {
+                    Text("Use this video")
+                }
             }
             AndroidView(
                 factory = { context ->
                     youtubeWebView(context).apply {
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest,
-                            ): Boolean {
-                                if (!request.isForMainFrame) return false
-                                val url = request.url.toString()
-                                if (!CommentChapters.maySearchNavigate(url)) return true
-                                // A deliberate tap on a search result selects its exact
-                                // validated video ID without starting the video.
-                                val video = CommentChapters.parseVideo(url)
-                                if (video != null && request.hasGesture()) {
-                                    latestSelected(video)
-                                    return true
+                        webViewClient =
+                            object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest,
+                                ): Boolean {
+                                    if (!request.isForMainFrame) return false
+                                    val url = request.url.toString()
+                                    if (!CommentChapters.maySearchNavigate(url)) return true
+                                    // A deliberate tap on a search result selects its exact
+                                    // validated video ID without starting the video.
+                                    val video = CommentChapters.parseVideo(url)
+                                    if (video != null && request.hasGesture()) {
+                                        latestSelected(video)
+                                        return true
+                                    }
+                                    return false
                                 }
-                                return false
-                            }
 
-                            override fun doUpdateVisitedHistory(
-                                view: WebView?,
-                                url: String?,
-                                isReload: Boolean,
-                            ) {
-                                currentPage(view, url)
-                            }
+                                override fun doUpdateVisitedHistory(
+                                    view: WebView?,
+                                    url: String?,
+                                    isReload: Boolean,
+                                ) {
+                                    currentPage(view, url)
+                                }
 
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                currentPage(view, url)
-                            }
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    currentPage(view, url)
+                                }
 
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest,
-                                error: android.webkit.WebResourceError?,
-                            ) {
-                                if (request.isForMainFrame) failed = true
-                            }
+                                override fun onReceivedError(
+                                    view: WebView?,
+                                    request: WebResourceRequest,
+                                    error: android.webkit.WebResourceError?,
+                                ) {
+                                    if (request.isForMainFrame) failed = true
+                                }
 
-                            override fun onReceivedHttpError(
-                                view: WebView?,
-                                request: WebResourceRequest,
-                                response: android.webkit.WebResourceResponse?,
-                            ) {
-                                if (request.isForMainFrame) failed = true
+                                override fun onReceivedHttpError(
+                                    view: WebView?,
+                                    request: WebResourceRequest,
+                                    response: android.webkit.WebResourceResponse?,
+                                ) {
+                                    if (request.isForMainFrame) failed = true
+                                }
                             }
-                        }
                         browser = this
                         CommentChapters.searchUrl(query)?.let(::loadUrl)
                     }
@@ -554,7 +559,9 @@ private fun CommentBrowser(
         }
     var browser by remember { mutableStateOf<WebView?>(null) }
     var generation by remember { mutableIntStateOf(0) }
-    var autoLooking by remember { mutableStateOf(link.comment.isNotEmpty() || preferredAuthor.isNotEmpty()) }
+    var autoLooking by remember {
+        mutableStateOf(link.comment.isNotEmpty() || preferredAuthor.isNotEmpty())
+    }
     var timedOut by remember { mutableStateOf(false) }
     var tooLong by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }

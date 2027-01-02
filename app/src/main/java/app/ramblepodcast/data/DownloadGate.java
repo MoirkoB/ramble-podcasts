@@ -30,7 +30,8 @@ final class DownloadGate implements BooleanSupplier {
         return permitted;
     }
 
-    @Override public boolean getAsBoolean() {
+    @Override
+    public boolean getAsBoolean() {
         if (!running.getAsBoolean()) return false;
         if (!checked || clock.getAsLong() - checkedAt >= CHECK_INTERVAL) return checkNow();
         return permitted;

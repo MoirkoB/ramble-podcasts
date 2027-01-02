@@ -252,7 +252,8 @@ final class CarLibrary {
         String source = episodeShowTitle(episode);
         if (duration <= 0) return shortText(source);
         String time = displayDuration(duration);
-        if (Store.isAudiobook(episode.id) && !episode.author.isEmpty()) return shortText(time + " · " + episode.author);
+        if (Store.isAudiobook(episode.id) && !episode.author.isEmpty())
+            return shortText(time + " · " + episode.author);
         return store.visibleSubscriptionCount(Surface.CAR) > 1
                 ? shortText(time + " · " + source)
                 : time;

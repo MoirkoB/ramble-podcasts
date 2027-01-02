@@ -22,11 +22,11 @@ public final class ChapterImportTest {
     public void namespaceJsonKeepsTitlesAndFractionalSeekPositions() throws Exception {
         String json =
                 "\uFEFF{\"version\":\"1.2.0\",\"chapters\":["
-                    + "{\"startTime\":6100,\"title\":\"Outro\"},{\"startTime\":0,\"title\":\"Εισαγωγή\"},{\"startTime\":3.125,\"title\":\""
-                    + "  A [chapter] \\\"title\\\"\","
-                    + "\"img\":\"https://example.com/image.jpg\",\"url\":\"https://example.com/notes\"},"
-                    + "{\"startTime\":4,\"toc\":false,\"img\":\"https://example.com/silent.jpg\"},"
-                    + "{\"startTime\":168}]}";
+                        + "{\"startTime\":6100,\"title\":\"Outro\"},{\"startTime\":0,\"title\":\"Εισαγωγή\"},{\"startTime\":3.125,\"title\":\""
+                        + "  A [chapter] \\\"title\\\"\","
+                        + "\"img\":\"https://example.com/image.jpg\",\"url\":\"https://example.com/notes\"},"
+                        + "{\"startTime\":4,\"toc\":false,\"img\":\"https://example.com/silent.jpg\"},"
+                        + "{\"startTime\":168}]}";
         Feed.ImportedChapters imported = read(json);
         assertArrayEquals(json.getBytes(StandardCharsets.UTF_8), imported.bytes);
         assertEquals(4, imported.chapters.size());

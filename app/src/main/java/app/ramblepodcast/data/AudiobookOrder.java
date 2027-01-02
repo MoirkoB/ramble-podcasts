@@ -1,5 +1,7 @@
 package app.ramblepodcast.data;
 
+import app.ramblepodcast.data.abs.AbsClient;
+
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -10,7 +12,7 @@ public final class AudiobookOrder {
     private AudiobookOrder() {}
 
     private static BigDecimal sequence(String value) {
-        if (value.length() > 64 || !value.matches("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)")) return null;
+        if (value.length() > 64 || !AbsClient.numericSequence(value)) return null;
         return new BigDecimal(value);
     }
 
@@ -32,11 +34,14 @@ public final class AudiobookOrder {
     public static void sort(List<Feed.Episode> books) {
         List<BookKey> keys = new ArrayList<>(books.size());
         for (Feed.Episode book : books) keys.add(new BookKey(book));
-        keys.sort(Comparator.comparing((BookKey key) -> key.group, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(key -> key.standalone)
-                .thenComparing(key -> key.sequence, Comparator.nullsLast(Comparator.naturalOrder()))
-                .thenComparing(key -> key.episode.title, String.CASE_INSENSITIVE_ORDER)
-                .thenComparing(key -> key.episode.id));
+        keys.sort(
+                Comparator.comparing((BookKey key) -> key.group, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(key -> key.standalone)
+                        .thenComparing(
+                                key -> key.sequence,
+                                Comparator.nullsLast(Comparator.naturalOrder()))
+                        .thenComparing(key -> key.episode.title, String.CASE_INSENSITIVE_ORDER)
+                        .thenComparing(key -> key.episode.id));
         for (int i = 0; i < books.size(); i++) books.set(i, keys.get(i).episode);
     }
 }

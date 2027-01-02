@@ -12,7 +12,8 @@ final class ArtworkHue {
         return vivid != null ? vivid : choose(pixels, .11, .025, .13);
     }
 
-    private static Float choose(int[] pixels, double minValue, double minChroma, double minSaturation) {
+    private static Float choose(
+            int[] pixels, double minValue, double minChroma, double minSaturation) {
         double[] votes = new double[36], hues = new double[36];
         double weight = 0;
         for (int p : pixels) {

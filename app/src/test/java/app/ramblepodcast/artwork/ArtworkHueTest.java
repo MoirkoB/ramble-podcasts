@@ -30,6 +30,7 @@ public final class ArtworkHueTest {
         assertNull(ArtworkHue.choose(pixels));
         assertNull(ArtworkHue.choose(new int[0]));
     }
+
     @Test
     public void darkMutedGreenCoverUsesGreenInsteadOfFallback() {
         int[] pixels = new int[1024];

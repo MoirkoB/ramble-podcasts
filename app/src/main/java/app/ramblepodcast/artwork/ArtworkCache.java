@@ -71,8 +71,11 @@ public final class ArtworkCache {
     }
 
     public Bitmap openArtworkPreview(java.util.concurrent.Callable<byte[]> fetchBytes) {
-        try { return ArtworkBitmaps.decodePreview(fetchBytes.call()); }
-        catch (Exception ignored) { return null; }
+        try {
+            return ArtworkBitmaps.decodePreview(fetchBytes.call());
+        } catch (Exception ignored) {
+            return null;
+        }
     }
 
     private File loadArtwork(java.util.concurrent.Callable<byte[]> fetchBytes, File result) {

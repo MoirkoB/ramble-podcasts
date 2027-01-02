@@ -14,6 +14,12 @@ pluginManagement {
     }
 }
 
+// Kotlin 2.4 metadata requires R8 9.1.29 or newer. Remove the override when AGP bundles it.
+buildscript {
+    repositories { google() }
+    dependencies { classpath("com.android.tools:r8:9.1.57") }
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {

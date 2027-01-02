@@ -5,25 +5,13 @@
 
 package app.ramblepodcast.ui.player
 
-import app.ramblepodcast.data.EpisodeDates
-import app.ramblepodcast.data.Feed
-import app.ramblepodcast.data.Store
-import app.ramblepodcast.playback.ListeningProgress
-import app.ramblepodcast.ui.common.ArtworkViewer
-
 import android.media.MediaMetadata
 import android.media.session.PlaybackState
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -42,6 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -49,17 +41,24 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import app.ramblepodcast.data.EpisodeDates
+import app.ramblepodcast.data.Feed
+import app.ramblepodcast.data.Store
+import app.ramblepodcast.playback.ListeningProgress
+import app.ramblepodcast.ui.common.ArtworkViewer
 import java.text.DateFormat
 import java.util.Date
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun EpisodeScreen(
@@ -126,9 +125,13 @@ internal fun EpisodeScreen(
                 else -1
             }
         }
-    val liveRange = ChapterTimeline.seekRange(
-        chapterState.chapters, position, duration, Store.isAudiobook(ep.id),
-    )
+    val liveRange =
+        ChapterTimeline.seekRange(
+            chapterState.chapters,
+            position,
+            duration,
+            Store.isAudiobook(ep.id),
+        )
     // Keep the range fixed while scrubbing, even if playback crosses a chapter boundary.
     val seekRange = dragRange ?: liveRange
     val chapterMarkers =
@@ -156,11 +159,17 @@ internal fun EpisodeScreen(
                 .takeIf { it != Long.MIN_VALUE }
                 ?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) }
         }
-    val byline = remember(ep.id, ep.author, published, revision) {
-        if (Store.isAudiobook(ep.id)) ep.author.orEmpty().trim()
-        else listOfNotNull(store.subscriptionName(store.episodeSubscriptionKey(ep.id)), published)
-            .filter { it.isNotBlank() }.joinToString(" · ")
-    }
+    val byline =
+        remember(ep.id, ep.author, published, revision) {
+            if (Store.isAudiobook(ep.id)) ep.author.orEmpty().trim()
+            else
+                listOfNotNull(
+                        store.subscriptionName(store.episodeSubscriptionKey(ep.id)),
+                        published,
+                    )
+                    .filter { it.isNotBlank() }
+                    .joinToString(" · ")
+        }
     val detailsPager = rememberPagerState { 2 }
     var chapterOpenRequest by remember(ep.id) { mutableIntStateOf(0) }
     val detailsState =
@@ -169,7 +178,7 @@ internal fun EpisodeScreen(
         }
     val detailScope = rememberCoroutineScope()
     val warning =
-        remember(revision, status) {
+        remember(ep.id, revision, status) {
             if (status == Store.FAILED) store.downloadIssue(ep.id) else store.downloadWarning(ep.id)
         }
     val panelOpen =
@@ -230,41 +239,50 @@ internal fun EpisodeScreen(
                 },
             )
         }
-    val controls: @Composable (Boolean, Boolean, Boolean) -> Unit = { compact, denseTransport, coverThumb ->
-        PlayerPanel(
-            player = player,
-            modifier = Modifier.fillMaxWidth(),
-            ep = ep,
-            isCurrent = isCurrent,
-            position = position,
-            seekRange = seekRange,
-            dragging = dragRange != null,
-            drag = drag,
-            playingNow = playingNow,
-            selectedSpeed = selectedSpeed,
-            previewChapter = if (dragRange == null) "" else ChapterTimeline.playerTitle(
-                chapterState.chapters,
-                ChapterTimeline.currentIndex(chapterState.chapters, seekRange.absolutePosition(drag)),
-            ),
-            chapterMarkers = if (seekRange.chapterIndex >= 0) emptyList() else chapterMarkers,
-            onDrag = {
-                if (dragRange == null) dragRange = liveRange
-                drag = it
-            },
-            onSeek = {
-                dragRange?.let { player.jump(ep, it.absolutePosition(drag), isCurrent) }
-                dragRange = null
-            },
-            compact = compact,
-            denseTransport = denseTransport,
-            coverThumb = coverThumb,
-        )
-    }
+    val controls: @Composable (Boolean, Boolean, Boolean) -> Unit =
+        { compact, denseTransport, coverThumb ->
+            PlayerPanel(
+                player = player,
+                modifier = Modifier.fillMaxWidth(),
+                ep = ep,
+                isCurrent = isCurrent,
+                position = position,
+                seekRange = seekRange,
+                dragging = dragRange != null,
+                drag = drag,
+                playingNow = playingNow,
+                selectedSpeed = selectedSpeed,
+                previewChapter =
+                    if (dragRange == null) ""
+                    else
+                        ChapterTimeline.playerTitle(
+                            chapterState.chapters,
+                            ChapterTimeline.currentIndex(
+                                chapterState.chapters,
+                                seekRange.absolutePosition(drag),
+                            ),
+                        ),
+                chapterMarkers = if (seekRange.chapterIndex >= 0) emptyList() else chapterMarkers,
+                onDrag = {
+                    if (dragRange == null) dragRange = liveRange
+                    drag = it
+                },
+                onSeek = {
+                    dragRange?.let { player.jump(ep, it.absolutePosition(drag), isCurrent) }
+                    dragRange = null
+                },
+                compact = compact,
+                denseTransport = denseTransport,
+                coverThumb = coverThumb,
+            )
+        }
 
-    val bookPercentage = if (Store.isAudiobook(ep.id)) {
-        ListeningProgress.percentageTenths(position, duration, store.listened(ep.id))
-            .takeIf { it >= 0 }?.let { "${it / 10}.${it % 10}%" }
-    } else null
+    val bookPercentage =
+        if (Store.isAudiobook(ep.id)) {
+            ListeningProgress.percentageTenths(position, duration, store.listened(ep.id))
+                .takeIf { it >= 0 }
+                ?.let { "${it / 10}.${it % 10}%" }
+        } else null
 
     var downloadProgress by remember(ep.id, status) { mutableStateOf<Float?>(null) }
     LaunchedEffect(ep.id, status) {
@@ -276,20 +294,22 @@ internal fun EpisodeScreen(
         }
     }
 
-    val topActions: @Composable (Modifier, Boolean, Boolean) -> Unit = { actionModifier, dualPane, coverStyle ->
-        PlayerTopActions(
-            { onDownload(ep) },
-            status,
-            selectedSpeed,
-            onSpeed,
-            onRemove,
-            actionModifier,
-            onSwap = if (dualPane) ({ store.setSwapUnfoldedPlayer(!swapUnfoldedPlayer) }) else null,
-            downloadable = true,
-            downloadProgress = downloadProgress,
-            coverStyle = coverStyle,
-        )
-    }
+    val topActions: @Composable (Modifier, Boolean, Boolean) -> Unit =
+        { actionModifier, dualPane, coverStyle ->
+            PlayerTopActions(
+                { onDownload(ep) },
+                status,
+                selectedSpeed,
+                onSpeed,
+                onRemove,
+                actionModifier,
+                onSwap =
+                    if (dualPane) ({ store.setSwapUnfoldedPlayer(!swapUnfoldedPlayer) }) else null,
+                downloadable = true,
+                downloadProgress = downloadProgress,
+                coverStyle = coverStyle,
+            )
+        }
     val staticNotes: @Composable ColumnScope.() -> Unit = {
         notesBody(true, false) { page ->
             detailScope.launch { detailsPager.animateScrollToPage(page) }
@@ -299,38 +319,66 @@ internal fun EpisodeScreen(
     val physicalFold = LocalTabletopFold.current
     var playerOrigin by remember { mutableStateOf(Offset.Zero) }
     var playerSize by remember { mutableStateOf(IntSize.Zero) }
-    BoxWithConstraints(modifier.clipToBounds().onGloballyPositioned { bounds ->
-        playerOrigin = bounds.positionInWindow()
-        playerSize = bounds.size
-    }) {
-        val validFold = physicalFold?.takeIf {
-            FlexPlayerLayout.intersects(it.left.toFloat(), it.top.toFloat(), it.right.toFloat(),
-                it.bottom.toFloat(), playerOrigin.x, playerOrigin.y,
-                playerSize.width.toFloat(), playerSize.height.toFloat())
-        }?.let { PlayerFlexSplit(it.top - playerOrigin.y, it.bottom - playerOrigin.y, 1f) }
+    BoxWithConstraints(
+        modifier.clipToBounds().onGloballyPositioned { bounds ->
+            playerOrigin = bounds.positionInWindow()
+            playerSize = bounds.size
+        }
+    ) {
+        val validFold =
+            physicalFold
+                ?.takeIf {
+                    FlexPlayerLayout.intersects(
+                        it.left.toFloat(),
+                        it.top.toFloat(),
+                        it.right.toFloat(),
+                        it.bottom.toFloat(),
+                        playerOrigin.x,
+                        playerOrigin.y,
+                        playerSize.width.toFloat(),
+                        playerSize.height.toFloat(),
+                    )
+                }
+                ?.let { PlayerFlexSplit(it.top - playerOrigin.y, it.bottom - playerOrigin.y, 1f) }
         var lastValidFold by remember { mutableStateOf<PlayerFlexSplit?>(null) }
         SideEffect { if (validFold != null) lastValidFold = validFold }
-        val flexProgress by animateFloatAsState(if (validFold != null) 1f else 0f,
-            animationSpec = tween(380, easing = FastOutSlowInEasing), label = "Tabletop posture")
-        val flex = (validFold ?: lastValidFold)?.takeIf { validFold != null || flexProgress > 0f }
-            ?.copy(progress = flexProgress)
+        val flexProgress by
+            animateFloatAsState(
+                if (validFold != null) 1f else 0f,
+                animationSpec = tween(380, easing = FastOutSlowInEasing),
+                label = "Tabletop posture",
+            )
+        val flex =
+            (validFold ?: lastValidFold)
+                ?.takeIf { validFold != null || flexProgress > 0f }
+                ?.copy(progress = flexProgress)
         val dualPane = PlayerWindowLayout.useDualPane(maxWidth.value, maxHeight.value)
 
-        val compactLayout = PlayerWindowLayout.useCompactPlayer(maxWidth.value,maxHeight.value)
-        val chapterPageOpen = detailsPager.settledPage == 1 && when {
-            compactLayout -> compactNotesOpen
-            dualPane && flex == null -> true
-            else -> panelOpen
-        }
+        val compactLayout = PlayerWindowLayout.useCompactPlayer(maxWidth.value, maxHeight.value)
+        val chapterPageOpen =
+            detailsPager.settledPage == 1 &&
+                when {
+                    compactLayout -> compactNotesOpen
+                    dualPane && flex == null -> true
+                    else -> panelOpen
+                }
         // Snap once on opening / switching to Chapters. Position changes during browsing do not
         // restart this effect. Wait for delayed ABS/RSS chapter data before choosing the index.
         LaunchedEffect(ep.id, chapterPageOpen, chapterOpenRequest) {
             if (chapterPageOpen) {
-                val index = snapshotFlow {
-                    if (chapterState.chapterLoading) null
-                    else ChapterTimeline.openingListIndex(chapterState.chapters, position, chapterState.chapterError)
-                }.filterNotNull().first()
-                if (index >= 0) notesScroll[1].scrollToItem(index,0)
+                val index =
+                    snapshotFlow {
+                            if (chapterState.chapterLoading) null
+                            else
+                                ChapterTimeline.openingListIndex(
+                                    chapterState.chapters,
+                                    position,
+                                    chapterState.chapterError,
+                                )
+                        }
+                        .filterNotNull()
+                        .first()
+                if (index >= 0) notesScroll[1].scrollToItem(index, 0)
             }
         }
 
@@ -361,9 +409,17 @@ internal fun EpisodeScreen(
                 notes = staticNotes,
                 coverStyle = coverStyle,
                 header = {
-                    PlayerTopHeader(bookPercentage,
-                        leading = { CollapsePlayerButton(onCollapsePlayer, Modifier.then(playerSwipe), coverStyle) },
-                        trailing = { topActions(Modifier, false, coverStyle) })
+                    PlayerTopHeader(
+                        bookPercentage,
+                        leading = {
+                            CollapsePlayerButton(
+                                onCollapsePlayer,
+                                Modifier.then(playerSwipe),
+                                coverStyle,
+                            )
+                        },
+                        trailing = { topActions(Modifier, false, coverStyle) },
+                    )
                 },
                 controls = { dense -> controls(true, dense, false) },
                 coverControls = { controls(true, false, true) },
@@ -380,91 +436,149 @@ internal fun EpisodeScreen(
         val density = LocalDensity.current
         val flatOpenPx = with(density) { compactPlayerHeight.toPx() }
         val peekPx = with(density) { (screenHeight - peek).toPx() }
-        val hingeOpenPx = ((flex?.bottomPx ?: flatOpenPx) + with(density) { 8.dp.toPx() })
-            .coerceIn(0f, (peekPx - 1f).coerceAtLeast(0f))
+        val hingeOpenPx =
+            ((flex?.bottomPx ?: flatOpenPx) + with(density) { 8.dp.toPx() }).coerceIn(
+                0f,
+                (peekPx - 1f).coerceAtLeast(0f),
+            )
         val openPx = flatOpenPx + (hingeOpenPx - flatOpenPx) * (flex?.progress ?: 0f)
         val compactEdge = with(density) { (compactPlayerHeight + 34.dp).toPx() }
-        val anchors = remember(openPx, peekPx) {
-            DraggableAnchors {
-                DetailsAnchor.OPEN at openPx
-                DetailsAnchor.PEEK at peekPx
+        val anchors =
+            remember(openPx, peekPx) {
+                DraggableAnchors {
+                    DetailsAnchor.OPEN at openPx
+                    DetailsAnchor.PEEK at peekPx
+                }
             }
-        }
         SideEffect { detailsState.updateAnchors(anchors, detailsState.targetValue) }
-        val noteOffset = detailsState.offset.takeIf { it.isFinite() }
-            ?.coerceIn(openPx, peekPx) ?: if (detailsState.currentValue == DetailsAnchor.OPEN) openPx else peekPx
+        val noteOffset =
+            detailsState.offset.takeIf { it.isFinite() }?.coerceIn(openPx, peekPx)
+                ?: if (detailsState.currentValue == DetailsAnchor.OPEN) openPx else peekPx
         val showCompact = !dualPane && flex == null && noteOffset <= compactEdge
         val notesVisible = panelOpen || noteOffset < peekPx - 2f
         val handle: @Composable (Modifier) -> Unit = { handleModifier ->
             Box(
-                handleModifier.fillMaxWidth()
+                handleModifier
+                    .fillMaxWidth()
                     .anchoredDraggable(detailsState, Orientation.Vertical)
-                    .clickable(role = Role.Button,
-                        onClickLabel = if (panelOpen) "Collapse details" else "Expand details") {
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (panelOpen) "Collapse details" else "Expand details",
+                    ) {
                         if (panelOpen) closePanel() else openTab(detailsPager.currentPage)
-                    }.semantics {
+                    }
+                    .semantics {
                         contentDescription = if (panelOpen) "Collapse details" else "Expand details"
-                    }, contentAlignment = Alignment.Center,
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                Spacer(Modifier.size(34.dp, 4.dp).clip(RoundedCornerShape(50))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f)))
+                Spacer(
+                    Modifier.size(34.dp, 4.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .65f))
+                )
             }
         }
         if (dualPane) {
             val t = flex?.progress ?: 0f
             // Keep the flat Fold's player and notes mounted. Resize and move the
             // two regions into tabletop positions on the same animation clock.
-            Layout(modifier = Modifier.fillMaxSize(), content = {
-                Box(Modifier.fillMaxSize()) {
-                    FullEpisodePlayer(store, Modifier.fillMaxSize().padding(top = 48.dp),
-                        if (panelOpen && flex != null) Modifier else playerSwipe,
-                        if (panelOpen && flex != null) Modifier else scrollSwipe,
-                        ep, warning, currentChapterTitle, artClick,
-                        byline = byline,
-                        showChapters = {
-                            chapterOpenRequest++
-                            detailsPager.requestScrollToPage(1)
-                            if (flex != null) detailScope.launch { detailsState.animateTo(DetailsAnchor.OPEN) }
-                        },
-                        forceStacked = true,
-                        flex = flex?.copy(progress = FlexPlayerLayout.wideProgress(t)), wideFlex = true,
-                        controls = { controls(false, false, false) })
-                    PlayerTopHeader(bookPercentage, Modifier.align(Alignment.TopCenter),
-                        leading = { CollapsePlayerButton(onCollapsePlayer, Modifier.then(playerSwipe)) },
-                        trailing = {
-                            if (panelOpen && flex != null) PlayerRingButton(playingNow, if (isCurrent) miniProgress else null) {
-                                if (isCurrent) player.toggle() else player.play(ep)
-                            }
-                            topActions(Modifier, flex == null, false)
-                        })
-                }
-                Surface(Modifier.fillMaxSize().padding(
-                    top = 8.dp * (1f - t), bottom = 8.dp * (1f - t),
-                    start = if (swapUnfoldedPlayer) 12.dp * (1f - t) else 0.dp,
-                    end = if (swapUnfoldedPlayer) 0.dp else 12.dp * (1f - t),
-                ).semantics { paneTitle = "Episode details" },
-                    shape = if (flex == null) RoundedCornerShape(24.dp)
-                        else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                ) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (t > 0f) handle(Modifier.height(handleHeight * t))
-                        if (t < 1f || notesVisible) {
-                            notesBody(t < 1f || panelOpen, t > 0f) { page ->
-                                if (flex != null) openTab(page)
-                                else detailScope.launch { detailsPager.animateScrollToPage(page) }
+            Layout(
+                modifier = Modifier.fillMaxSize(),
+                content = {
+                    Box(Modifier.fillMaxSize()) {
+                        FullEpisodePlayer(
+                            store,
+                            Modifier.fillMaxSize().padding(top = 48.dp),
+                            if (panelOpen && flex != null) Modifier else playerSwipe,
+                            if (panelOpen && flex != null) Modifier else scrollSwipe,
+                            ep,
+                            warning,
+                            currentChapterTitle,
+                            artClick,
+                            byline = byline,
+                            showChapters = {
+                                chapterOpenRequest++
+                                detailsPager.requestScrollToPage(1)
+                                if (flex != null)
+                                    detailScope.launch {
+                                        detailsState.animateTo(DetailsAnchor.OPEN)
+                                    }
+                            },
+                            forceStacked = true,
+                            flex = flex?.copy(progress = FlexPlayerLayout.wideProgress(t)),
+                            wideFlex = true,
+                            controls = { controls(false, false, false) },
+                        )
+                        PlayerTopHeader(
+                            bookPercentage,
+                            Modifier.align(Alignment.TopCenter),
+                            leading = {
+                                CollapsePlayerButton(onCollapsePlayer, Modifier.then(playerSwipe))
+                            },
+                            trailing = {
+                                if (panelOpen && flex != null)
+                                    PlayerRingButton(
+                                        playingNow,
+                                        if (isCurrent) miniProgress else null,
+                                    ) {
+                                        if (isCurrent) player.toggle() else player.play(ep)
+                                    }
+                                topActions(Modifier, flex == null, false)
+                            },
+                        )
+                    }
+                    Surface(
+                        Modifier.fillMaxSize()
+                            .padding(
+                                top = 8.dp * (1f - t),
+                                bottom = 8.dp * (1f - t),
+                                start = if (swapUnfoldedPlayer) 12.dp * (1f - t) else 0.dp,
+                                end = if (swapUnfoldedPlayer) 0.dp else 12.dp * (1f - t),
+                            )
+                            .semantics { paneTitle = "Episode details" },
+                        shape =
+                            if (flex == null) RoundedCornerShape(24.dp)
+                            else RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                    ) {
+                        Column(Modifier.fillMaxSize()) {
+                            if (t > 0f) handle(Modifier.height(handleHeight * t))
+                            if (t < 1f || notesVisible) {
+                                notesBody(t < 1f || panelOpen, t > 0f) { page ->
+                                    if (flex != null) openTab(page)
+                                    else
+                                        detailScope.launch {
+                                            detailsPager.animateScrollToPage(page)
+                                        }
+                                }
                             }
                         }
                     }
-                }
-            }) { measurables, constraints ->
+                },
+            ) { measurables, constraints ->
                 val w = constraints.maxWidth
                 val h = constraints.maxHeight
                 val spacing = 12.dp.roundToPx()
-                val regions = FlexPlayerLayout.regions(w, h, spacing, peekPx.roundToInt(),
-                    openPx.roundToInt(), noteOffset.roundToInt(), swapUnfoldedPlayer, t)
-                val playerPlaceable = measurables[0].measure(Constraints.fixed(regions.playerWidth, regions.playerHeight))
-                val notesPlaceable = measurables[1].measure(Constraints.fixed(regions.notesWidth, regions.notesHeight))
+                val regions =
+                    FlexPlayerLayout.regions(
+                        w,
+                        h,
+                        spacing,
+                        peekPx.roundToInt(),
+                        openPx.roundToInt(),
+                        noteOffset.roundToInt(),
+                        swapUnfoldedPlayer,
+                        t,
+                    )
+                val playerPlaceable =
+                    measurables[0].measure(
+                        Constraints.fixed(regions.playerWidth, regions.playerHeight)
+                    )
+                val notesPlaceable =
+                    measurables[1].measure(
+                        Constraints.fixed(regions.notesWidth, regions.notesHeight)
+                    )
                 layout(w, h) {
                     playerPlaceable.placeRelative(regions.playerX, 0)
                     notesPlaceable.placeRelative(regions.notesX, regions.notesY)
@@ -506,29 +620,41 @@ internal fun EpisodeScreen(
                     onCollapsePlayer = onCollapsePlayer,
                 )
             } else {
-                PlayerTopHeader(bookPercentage, Modifier.align(Alignment.TopCenter),
-                    leading = { CollapsePlayerButton(onCollapsePlayer,
-                        Modifier.then(if (panelOpen) Modifier else playerSwipe)) },
+                PlayerTopHeader(
+                    bookPercentage,
+                    Modifier.align(Alignment.TopCenter),
+                    leading = {
+                        CollapsePlayerButton(
+                            onCollapsePlayer,
+                            Modifier.then(if (panelOpen) Modifier else playerSwipe),
+                        )
+                    },
                     trailing = {
-                        if (panelOpen && flex != null) PlayerRingButton(playingNow, if (isCurrent) miniProgress else null) {
-                            if (isCurrent) player.toggle() else player.play(ep)
-                        }
+                        if (panelOpen && flex != null)
+                            PlayerRingButton(playingNow, if (isCurrent) miniProgress else null) {
+                                if (isCurrent) player.toggle() else player.play(ep)
+                            }
                         topActions(Modifier, false, false)
-                    })
+                    },
+                )
             }
         }
         Surface(
             modifier =
-                Modifier.fillMaxWidth().height(with(density) { (screenHeight.toPx() - openPx).coerceAtLeast(0f).toDp() }).offset {
-                    val initial =
-                        if (detailsState.currentValue == DetailsAnchor.OPEN) openPx else peekPx
-                    IntOffset(
-                        0,
-                        (detailsState.offset.takeIf { it.isFinite() } ?: initial)
-                            .coerceIn(openPx, peekPx)
-                            .roundToInt(),
+                Modifier.fillMaxWidth()
+                    .height(
+                        with(density) { (screenHeight.toPx() - openPx).coerceAtLeast(0f).toDp() }
                     )
-                },
+                    .offset {
+                        val initial =
+                            if (detailsState.currentValue == DetailsAnchor.OPEN) openPx else peekPx
+                        IntOffset(
+                            0,
+                            (detailsState.offset.takeIf { it.isFinite() } ?: initial)
+                                .coerceIn(openPx, peekPx)
+                                .roundToInt(),
+                        )
+                    },
             shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             shadowElevation = 6.dp,

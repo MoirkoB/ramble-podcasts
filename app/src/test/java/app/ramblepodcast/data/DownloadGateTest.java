@@ -16,10 +16,14 @@ public final class DownloadGateTest {
         AtomicBoolean allowed = new AtomicBoolean(true);
         AtomicInteger checks = new AtomicInteger();
         AtomicLong time = new AtomicLong();
-        DownloadGate gate = new DownloadGate(running::get, () -> {
-            checks.incrementAndGet();
-            return allowed.get();
-        }, time::get);
+        DownloadGate gate =
+                new DownloadGate(
+                        running::get,
+                        () -> {
+                            checks.incrementAndGet();
+                            return allowed.get();
+                        },
+                        time::get);
         for (int i = 0; i < 10_000; i++) assertTrue(gate.getAsBoolean());
         assertEquals(1, checks.get());
         time.set(TimeUnit.MILLISECONDS.toNanos(99));

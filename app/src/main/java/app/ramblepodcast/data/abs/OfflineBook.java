@@ -103,9 +103,10 @@ public final class OfflineBook {
                             .put("duration", t.duration)
                             .put("bytes", size));
         }
-        JSONObject manifest = new JSONObject()
-                .put("tracks", array)
-                .put("chapters", chapters == null ? new JSONArray() : chapters);
+        JSONObject manifest =
+                new JSONObject()
+                        .put("tracks", array)
+                        .put("chapters", chapters == null ? new JSONArray() : chapters);
         byte[] encoded = manifest.toString().getBytes(StandardCharsets.UTF_8);
         if (encoded.length > MAX_MANIFEST_BYTES)
             throw new IOException("Audiobook manifest is too large.");

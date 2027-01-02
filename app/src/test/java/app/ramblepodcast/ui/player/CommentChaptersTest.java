@@ -82,10 +82,11 @@ public final class CommentChaptersTest {
 
     @Test
     public void selectingAValidatedVideoDoesNotInventACommentId() {
-        for (String url : List.of(
-                "https://www.youtube.com/watch?v=" + VIDEO,
-                "https://m.youtube.com/watch?v=" + VIDEO + "&lc=" + COMMENT,
-                "https://youtu.be/" + VIDEO + "?si=tracking")) {
+        for (String url :
+                List.of(
+                        "https://www.youtube.com/watch?v=" + VIDEO,
+                        "https://m.youtube.com/watch?v=" + VIDEO + "&lc=" + COMMENT,
+                        "https://youtu.be/" + VIDEO + "?si=tracking")) {
             CommentChapters.Link selected = CommentChapters.parseVideo(url);
             assertNotNull(url, selected);
             assertEquals(VIDEO, selected.video);
@@ -93,9 +94,12 @@ public final class CommentChaptersTest {
             assertEquals("https://www.youtube.com/watch?v=" + VIDEO, selected.url());
             assertTrue(CommentChapters.maySearchNavigate(url));
         }
-        assertNull(CommentChapters.parseVideo("https://www.youtube.com/watch?v=" + VIDEO + "&v=TESTVIDEO_B"));
+        assertNull(
+                CommentChapters.parseVideo(
+                        "https://www.youtube.com/watch?v=" + VIDEO + "&v=TESTVIDEO_B"));
         assertNull(CommentChapters.parseVideo("https://www.youtube.com/shorts/" + VIDEO));
-        assertNull(CommentChapters.parseVideo("https://www.youtube.com.evil.test/watch?v=" + VIDEO));
+        assertNull(
+                CommentChapters.parseVideo("https://www.youtube.com.evil.test/watch?v=" + VIDEO));
         assertNull(CommentChapters.parseVideo("http://www.youtube.com/watch?v=" + VIDEO));
         assertNull(CommentChapters.parseLink("https://www.youtube.com/watch?v=" + VIDEO));
     }

@@ -47,11 +47,10 @@ import app.ramblepodcast.artwork.ArtworkBitmaps;
 import app.ramblepodcast.artwork.ArtworkProvider;
 import app.ramblepodcast.data.Feed;
 import app.ramblepodcast.data.Store;
-import app.ramblepodcast.data.abs.AbsClient;
 import app.ramblepodcast.data.SubscriptionVisibility.Surface;
+import app.ramblepodcast.data.abs.AbsClient;
 import app.ramblepodcast.data.sync.ListeningSync;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -190,8 +189,11 @@ public final class Playback extends MediaBrowserServiceCompat {
                         Feed.Episode updated = store.find(current.id);
                         if (updated != null) {
                             current = updated;
-                            if (Store.isAudiobook(current.id) && !wanted && !playerRunning
-                                    && state != PlaybackState.STATE_BUFFERING && remotePositionChanged(current)) {
+                            if (Store.isAudiobook(current.id)
+                                    && !wanted
+                                    && !playerRunning
+                                    && state != PlaybackState.STATE_BUFFERING
+                                    && remotePositionChanged(current)) {
                                 releasePlayer();
                                 store.protectDownload(null);
                                 book = null;
@@ -852,31 +854,48 @@ public final class Playback extends MediaBrowserServiceCompat {
         }
         if (Store.isAudiobook(episode.id)) {
             int generation = bookLoadGeneration;
-            bookWorker.execute(() -> {
-                try {
-                    Store.BookPlayback opened = store.openBook(episode);
-                    handler.post(() -> {
-                        if (destroyed || generation != bookLoadGeneration || current == null
-                                || !episode.id.equals(current.id)) return;
-                        book = opened;
-                        playbackSyncRevision = store.remoteProgressRevision(episode.id);
-                        if (!explicitSeekDuringLoad)
-                            positionMs = wanted && store.listened(episode.id) ? 0 : opened.position;
-                        long total = opened.duration;
-                        if (positionMs >= total) positionMs = explicitSeekDuringLoad ? Math.max(0, total - 1) : 0;
-                        prepareBookTrack(positionMs);
+            bookWorker.execute(
+                    () -> {
+                        try {
+                            Store.BookPlayback opened = store.openBook(episode);
+                            handler.post(
+                                    () -> {
+                                        if (destroyed
+                                                || generation != bookLoadGeneration
+                                                || current == null
+                                                || !episode.id.equals(current.id)) return;
+                                        book = opened;
+                                        playbackSyncRevision =
+                                                store.remoteProgressRevision(episode.id);
+                                        if (!explicitSeekDuringLoad)
+                                            positionMs =
+                                                    wanted && store.listened(episode.id)
+                                                            ? 0
+                                                            : opened.position;
+                                        long total = opened.duration;
+                                        if (positionMs >= total)
+                                            positionMs =
+                                                    explicitSeekDuringLoad
+                                                            ? Math.max(0, total - 1)
+                                                            : 0;
+                                        prepareBookTrack(positionMs);
+                                    });
+                        } catch (Exception failure) {
+                            handler.post(
+                                    () -> {
+                                        if (!destroyed && generation == bookLoadGeneration)
+                                            fail(
+                                                    "Can’t open audiobook. Check your Audiobookshelf connection.");
+                                    });
+                        }
                     });
-                } catch (Exception failure) {
-                    handler.post(() -> {
-                        if (!destroyed && generation == bookLoadGeneration)
-                            fail("Can’t open audiobook. Check your Audiobookshelf connection.");
-                    });
-                }
-            });
             return;
         }
-        try { prepareMedia(episode, store.audioUri(episode), null); }
-        catch (Exception ignored) { fail("Can’t open this episode. Check your connection or try again."); }
+        try {
+            prepareMedia(episode, store.audioUri(episode), null);
+        } catch (Exception ignored) {
+            fail("Can’t open this episode. Check your connection or try again.");
+        }
     }
 
     private void prepareBookTrack(long position) {
@@ -895,7 +914,8 @@ public final class Playback extends MediaBrowserServiceCompat {
         prepareMedia(current, Uri.parse(track.url), headers);
     }
 
-    private void prepareMedia(Feed.Episode episode, Uri source, java.util.Map<String,String> headers) {
+    private void prepareMedia(
+            Feed.Episode episode, Uri source, java.util.Map<String, String> headers) {
         try {
             if (source == null) throw new IllegalStateException("Episode source unavailable");
             streamingSource =
@@ -1049,8 +1069,14 @@ public final class Playback extends MediaBrowserServiceCompat {
         // for the same bounded idle window in which we already retained it.
         // Quick resumes need neither foreground promotion nor a new focus
         // request through the car. Other audio apps can still take focus.
-        boolean warmPause = userInitiated && player != null && ready && !ended
-                && inForeground && focusRequested && hasFocus;
+        boolean warmPause =
+                userInitiated
+                        && player != null
+                        && ready
+                        && !ended
+                        && inForeground
+                        && focusRequested
+                        && hasFocus;
         // Audio has paused. Publish before persistence and cloud sync.
         if (current != null) publish(PlaybackState.STATE_PAUSED, null);
         if (!transientLoss && !warmPause) abandonFocus();
@@ -1088,7 +1114,8 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private long duration() {
-        if (current != null && Store.isAudiobook(current.id)) return book != null ? book.duration : current.durationMs;
+        if (current != null && Store.isAudiobook(current.id))
+            return book != null ? book.duration : current.durationMs;
         if (player != null && ready) {
             try {
                 int duration = player.getDuration();
@@ -1104,7 +1131,13 @@ public final class Playback extends MediaBrowserServiceCompat {
     private void seek(long ms) {
         if (current == null) return;
         long duration = duration();
-        long clamped = Math.max(0L, duration > 0 ? Math.min(Store.isAudiobook(current.id) ? duration - 1 : duration, ms) : ms);
+        long clamped =
+                Math.max(
+                        0L,
+                        duration > 0
+                                ? Math.min(
+                                        Store.isAudiobook(current.id) ? duration - 1 : duration, ms)
+                                : ms);
         if (book != null && AbsClient.trackAt(book.tracks, clamped) != bookTrack) {
             releasePlayer();
             publish(PlaybackState.STATE_BUFFERING, null);
@@ -1156,7 +1189,10 @@ public final class Playback extends MediaBrowserServiceCompat {
     }
 
     private Feed.Episode autoNext() {
-        if (current == null || !wanted || continuationScope == null || Store.isAudiobook(current.id)) return null;
+        if (current == null
+                || !wanted
+                || continuationScope == null
+                || Store.isAudiobook(current.id)) return null;
         String scope = continuationScope;
         boolean phone = PlaybackOrder.PHONE.equals(scope);
         List<String> order = phone ? store.phonePlaybackOrder() : pinnedCarOrder;

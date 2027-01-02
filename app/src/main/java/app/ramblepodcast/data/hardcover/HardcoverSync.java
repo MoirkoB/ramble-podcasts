@@ -3,14 +3,15 @@ package app.ramblepodcast.data.hardcover;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.net.Uri;
+
 import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
@@ -20,8 +21,10 @@ public final class HardcoverSync {
     private static final String BOOK = "book:";
     private static final String CLIENT_ID = "7b1a9a8a-85d1-4943-9895-820951a3003f";
     private static final long FLOW_LIMIT_MS = 15 * 60 * 1000L;
+
     @android.annotation.SuppressLint("StaticFieldLeak")
     private static HardcoverSync instance;
+
     public static synchronized HardcoverSync get(Context context) {
         if (instance == null) instance = new HardcoverSync(context.getApplicationContext());
         return instance;
@@ -39,18 +42,46 @@ public final class HardcoverSync {
         vault = new HardcoverVault(app);
     }
 
-    public String username() { return prefs.getString("username", ""); }
-    public boolean connected() { return prefs.getInt("account", 0) > 0; }
-    public boolean enabled() { return connected() && prefs.getBoolean("enabled", false); }
-    public boolean reconnectRequired() { return prefs.getBoolean("reconnect", false); }
-    private boolean blocked() { return prefs.getBoolean("blocked", false); }
-    public String message() { return prefs.getString("message", ""); }
-    private int generation() { return prefs.getInt("generation", 0); }
+    /** Keep a strong reference to the preference listener until the screen is disposed. */
+    public Runnable observe(Runnable refresh) {
+        SharedPreferences.OnSharedPreferenceChangeListener listener = (store, key) -> refresh.run();
+        prefs.registerOnSharedPreferenceChangeListener(listener);
+        return () -> prefs.unregisterOnSharedPreferenceChangeListener(listener);
+    }
+
+    public String username() {
+        return prefs.getString("username", "");
+    }
+
+    public boolean connected() {
+        return prefs.getInt("account", 0) > 0;
+    }
+
+    public boolean enabled() {
+        return connected() && prefs.getBoolean("enabled", false);
+    }
+
+    public boolean reconnectRequired() {
+        return prefs.getBoolean("reconnect", false);
+    }
+
+    private boolean blocked() {
+        return prefs.getBoolean("blocked", false);
+    }
+
+    public String message() {
+        return prefs.getString("message", "");
+    }
+
+    private int generation() {
+        return prefs.getInt("generation", 0);
+    }
 
     public static final class Book {
         public final String id, title, author, matchedTitle, error;
         public final int percent, sent, libraryId, readId;
         public final boolean manual;
+
         Book(String id, JSONObject data) {
             this.id = id;
             title = data.optString("title");
@@ -63,31 +94,64 @@ public final class HardcoverSync {
             readId = data.optInt("readId");
             manual = data.optBoolean("manual");
         }
-        public boolean pending() { return percent >= 0 && percent != sent && !manual; }
-        @Override public boolean equals(Object obj) {
+
+        public boolean pending() {
+            return percent >= 0 && percent != sent && !manual;
+        }
+
+        @Override
+        public boolean equals(Object obj) {
             if (!(obj instanceof Book)) return false;
             Book b = (Book) obj;
-            return id.equals(b.id) && title.equals(b.title) && author.equals(b.author)
-                    && matchedTitle.equals(b.matchedTitle) && error.equals(b.error)
-                    && percent == b.percent && sent == b.sent && libraryId == b.libraryId
-                    && readId == b.readId && manual == b.manual;
+            return id.equals(b.id)
+                    && title.equals(b.title)
+                    && author.equals(b.author)
+                    && matchedTitle.equals(b.matchedTitle)
+                    && error.equals(b.error)
+                    && percent == b.percent
+                    && sent == b.sent
+                    && libraryId == b.libraryId
+                    && readId == b.readId
+                    && manual == b.manual;
         }
-        @Override public int hashCode() {
-            return Objects.hash(id, title, author, matchedTitle, error, percent, sent, libraryId, readId, manual);
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(
+                    id,
+                    title,
+                    author,
+                    matchedTitle,
+                    error,
+                    percent,
+                    sent,
+                    libraryId,
+                    readId,
+                    manual);
+        }
+    }
+
+    private static Book parseBook(Map.Entry<String, ?> entry) {
+        if (!entry.getKey().startsWith(BOOK) || !(entry.getValue() instanceof String)) return null;
+        try {
+            return new Book(
+                    entry.getKey().substring(BOOK.length()),
+                    new JSONObject((String) entry.getValue()));
+        } catch (org.json.JSONException invalid) {
+            // Ignore corrupt local metadata rather than writing it remotely.
+            return null;
         }
     }
 
     public synchronized List<Book> books() {
         List<Book> result = new ArrayList<>();
         for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
-            if (entry.getKey().startsWith(BOOK) && entry.getValue() instanceof String) {
-                try { result.add(new Book(entry.getKey().substring(BOOK.length()),
-                        new JSONObject((String) entry.getValue()))); }
-                catch (Exception ignored) { /* Ignore corrupt local metadata, never write remotely. */ }
-            }
+            Book book = parseBook(entry);
+            if (book != null) result.add(book);
         }
-        result.sort(Comparator.comparing((Book b) -> !b.manual)
-                .thenComparing(b -> b.title, String.CASE_INSENSITIVE_ORDER));
+        result.sort(
+                Comparator.comparing((Book b) -> !b.manual)
+                        .thenComparing(b -> b.title, String.CASE_INSENSITIVE_ORDER));
         return result;
     }
 
@@ -100,8 +164,10 @@ public final class HardcoverSync {
     }
 
     /** Called with an already computed whole-book percentage, not chapter progress. */
-    public synchronized void record(String id, String title, String author, int percent, boolean allowNew) {
-        if (!enabled() || id == null || !id.startsWith("abs:") || percent < 0 || percent > 100) return;
+    public synchronized void record(
+            String id, String title, String author, int percent, boolean allowNew) {
+        if (!enabled() || id == null || !id.startsWith("abs:") || percent < 0 || percent > 100)
+            return;
         try {
             JSONObject data = row(id);
             if (data.length() == 0 && (!allowNew || percent == 0)) return;
@@ -111,9 +177,13 @@ public final class HardcoverSync {
             if (data.optString("title").isEmpty()) return;
             data.put("percent", percent);
             save(id, data);
-            if (!data.optBoolean("manual") && percent != data.optInt("sent", -1) && !reconnectRequired() && !blocked())
-                HardcoverProgressJob.schedule(app);
-        } catch (Exception ignored) { /* A tracking integration must not affect playback. */ }
+            if (!data.optBoolean("manual")
+                    && percent != data.optInt("sent", -1)
+                    && !reconnectRequired()
+                    && !blocked()) HardcoverProgressJob.schedule(app);
+        } catch (Exception ignored) {
+            /* A tracking integration must not affect playback. */
+        }
     }
 
     public synchronized void setEnabled(boolean enabled) {
@@ -129,7 +199,10 @@ public final class HardcoverSync {
 
     private synchronized boolean hasPending() {
         if (!enabled() || reconnectRequired() || blocked()) return false;
-        for (Book b : books()) if (b.pending()) return true;
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            Book book = parseBook(entry);
+            if (book != null && book.pending()) return true;
+        }
         return false;
     }
 
@@ -138,11 +211,17 @@ public final class HardcoverSync {
         network.lock();
         try {
             String state = HardcoverApi.randomValue(), verifier = HardcoverApi.randomValue();
-            vault.put("flow", new JSONObject().put("state", state).put("verifier", verifier)
-                    .put("expires", System.currentTimeMillis() + FLOW_LIMIT_MS));
+            vault.put(
+                    "flow",
+                    new JSONObject()
+                            .put("state", state)
+                            .put("verifier", verifier)
+                            .put("expires", System.currentTimeMillis() + FLOW_LIMIT_MS));
             prefs.edit().remove("message").apply();
             return HardcoverApi.authorizationUrl(CLIENT_ID, state, verifier);
-        } finally { network.unlock(); }
+        } finally {
+            network.unlock();
+        }
     }
 
     public void finishAuthorization(Uri uri) {
@@ -153,9 +232,9 @@ public final class HardcoverSync {
                 throw new IOException("Hardcover sign-in could not be verified. Try again.");
             String code = HardcoverApi.callbackCode(uri.toString(), flow.getString("state"));
             // A valid redirect is one-use, even if the request times out.
-            if (!vault.remove("flow")) throw new IOException("Hardcover sign-in could not be verified. Try again.");
-            if (code == null)
-                throw new IOException("Hardcover sign-in was not completed.");
+            if (!vault.remove("flow"))
+                throw new IOException("Hardcover sign-in could not be verified. Try again.");
+            if (code == null) throw new IOException("Hardcover sign-in was not completed.");
             JSONObject tokens = api.exchange(CLIENT_ID, code, flow.getString("verifier"));
             JSONObject account = api.account(tokens.getString("access_token"));
             int id = account.getInt("id");
@@ -163,24 +242,40 @@ public final class HardcoverSync {
             synchronized (this) {
                 SharedPreferences.Editor edit = prefs.edit();
                 if (prefs.getInt("account", 0) != id) {
-                    for (String key : prefs.getAll().keySet()) if (key.startsWith(BOOK)) edit.remove(key);
+                    for (String key : prefs.getAll().keySet())
+                        if (key.startsWith(BOOK)) edit.remove(key);
                 }
-                edit.putInt("account", id).putString("username", account.getString("username"))
-                        .putBoolean("enabled", true).putBoolean("reconnect", false).remove("blocked")
-                        .putInt("generation", generation() + 1).remove("message");
-                if (!edit.commit()) { needsReconnect(); throw new IOException("Reconnect Hardcover."); }
+                edit.putInt("account", id)
+                        .putString("username", account.getString("username"))
+                        .putBoolean("enabled", true)
+                        .putBoolean("reconnect", false)
+                        .remove("blocked")
+                        .putInt("generation", generation() + 1)
+                        .remove("message");
+                if (!edit.commit()) {
+                    needsReconnect();
+                    throw new IOException("Reconnect Hardcover.");
+                }
                 reschedule();
             }
         } catch (Exception failure) {
             prefs.edit().putString("message", safeError(failure)).apply();
-        } finally { network.unlock(); }
+        } finally {
+            network.unlock();
+        }
     }
 
-    /** Network mutex serializes refresh token rotation with every query. Never retry a spent token. */
+    /**
+     * Network mutex serializes refresh token rotation with every query. Never retry a spent token.
+     */
     private String access() throws Exception {
         if (!connected() || reconnectRequired()) throw new IOException("Reconnect Hardcover.");
         JSONObject token;
-        try { token = vault.get("tokens"); } catch (Exception unreadable) { token = null; }
+        try {
+            token = vault.get("tokens");
+        } catch (Exception unreadable) {
+            token = null;
+        }
         if (token == null || token.optInt("account_id", 0) != prefs.getInt("account", 0)) {
             needsReconnect();
             throw new IOException("Reconnect Hardcover.");
@@ -190,7 +285,8 @@ public final class HardcoverSync {
         try {
             // Persist the guard before attempting rotation. If the response is lost, the old token
             // may already have been spent; reauthorization is safer than revoking its entire chain.
-            if (!prefs.edit().putBoolean("reconnect", true).commit()) throw new IOException("Could not save refresh state.");
+            if (!prefs.edit().putBoolean("reconnect", true).commit())
+                throw new IOException("Could not save refresh state.");
             JSONObject next = api.refresh(CLIENT_ID, token.getString("refresh_token"));
             vault.put("tokens", next.put("account_id", token.getInt("account_id")));
             if (!prefs.edit().putBoolean("reconnect", false).commit())
@@ -203,14 +299,20 @@ public final class HardcoverSync {
     }
 
     private void needsReconnect() {
-        prefs.edit().putBoolean("reconnect", true).putString("message", "Reconnect Hardcover.").apply();
+        prefs.edit()
+                .putBoolean("reconnect", true)
+                .putString("message", "Reconnect Hardcover.")
+                .apply();
     }
 
     public void disconnect() {
         network.lock();
         try {
             JSONObject token = null;
-            try { token = vault.get("tokens"); } catch (Exception ignored) {}
+            try {
+                token = vault.get("tokens");
+            } catch (Exception ignored) {
+            }
             boolean locallyRemoved;
             synchronized (this) {
                 int next = generation() + 1;
@@ -220,33 +322,50 @@ public final class HardcoverSync {
                 locallyRemoved = cleared && tokensRemoved && flowRemoved;
                 HardcoverProgressJob.cancel(app);
             }
-            if (!locallyRemoved) prefs.edit().putString("message",
-                    "Could not remove all local authorization data. Revoke Ramble in Hardcover.").apply();
-            if (token != null) try {
-                api.revoke(CLIENT_ID, token.getString("refresh_token"));
-            } catch (Exception failed) {
-                prefs.edit().putString("message",
-                        "Disconnected here. Revoke Ramble in Hardcover’s authorized apps if needed.").apply();
-            }
-        } finally { network.unlock(); }
+            if (!locallyRemoved)
+                prefs.edit()
+                        .putString(
+                                "message",
+                                "Could not remove all local authorization data. Revoke Ramble in Hardcover.")
+                        .apply();
+            if (token != null)
+                try {
+                    api.revoke(CLIENT_ID, token.getString("refresh_token"));
+                } catch (Exception failed) {
+                    prefs.edit()
+                            .putString(
+                                    "message",
+                                    "Disconnected here. Revoke Ramble in Hardcover’s authorized apps if needed.")
+                            .apply();
+                }
+        } finally {
+            network.unlock();
+        }
     }
 
     public List<HardcoverApi.Read> candidates() throws Exception {
         network.lock();
-        try { return api.current(access(), prefs.getInt("account", 0)); }
-        catch (HardcoverApi.Failure failure) {
+        try {
+            return api.current(access(), prefs.getInt("account", 0));
+        } catch (HardcoverApi.Failure failure) {
             if (failure.status == 401 || failure.status == 403) needsReconnect();
             throw failure;
-        } finally { network.unlock(); }
+        } finally {
+            network.unlock();
+        }
     }
 
     private synchronized boolean alreadyLinked(String id, int libraryId) {
-        for (Book b : books()) if (!b.id.equals(id) && b.libraryId == libraryId) return true;
+        for (Map.Entry<String, ?> entry : prefs.getAll().entrySet()) {
+            Book book = parseBook(entry);
+            if (book != null && book.libraryId == libraryId && !book.id.equals(id)) return true;
+        }
         return false;
     }
 
     /** Explicit selection binds a specific active reading session, not a title or a prior read. */
-    public void link(String id, String title, String author, int percent, int libraryId, int readId) throws Exception {
+    public void link(String id, String title, String author, int percent, int libraryId, int readId)
+            throws Exception {
         network.lock();
         try {
             int gen = generation(), account = prefs.getInt("account", 0);
@@ -254,31 +373,53 @@ public final class HardcoverSync {
             if (read == null || !read.eligible() || read.readId != readId)
                 throw new IOException("That Hardcover read has changed. Refresh the list.");
             synchronized (this) {
-                if (!connected() || generation() != gen) throw new IOException("Hardcover account changed.");
-                if (alreadyLinked(id, libraryId)) throw new IOException("This Hardcover book is linked to another audiobook.");
+                if (!connected() || generation() != gen)
+                    throw new IOException("Hardcover account changed.");
+                if (alreadyLinked(id, libraryId))
+                    throw new IOException("This Hardcover book is linked to another audiobook.");
                 JSONObject data = row(id);
-                data.put("title", title).put("author", author)
-                        .put("percent", data.optInt("percent", percent)).put("libraryId", libraryId).put("readId", readId)
-                        .put("matchedTitle", read.title).put("sent", -1).put("manual", false).remove("error");
+                data.put("title", title)
+                        .put("author", author)
+                        .put("percent", data.optInt("percent", percent))
+                        .put("libraryId", libraryId)
+                        .put("readId", readId)
+                        .put("matchedTitle", read.title)
+                        .put("firstAutomaticWrite", false)
+                        .put("sent", -1)
+                        .put("manual", false)
+                        .remove("error");
                 save(id, data);
                 reschedule();
             }
-        } finally { network.unlock(); }
+        } finally {
+            network.unlock();
+        }
     }
 
     /** Keep an exclusion so the automatic matcher will not immediately recreate a removed link. */
     public void unlink(String id) {
         network.lock();
-        try { synchronized (this) {
-            JSONObject data = row(id);
-            if (data.length() == 0) return;
-            data.remove("libraryId"); data.remove("readId"); data.remove("matchedTitle"); data.remove("error");
-            data.put("sent", -1).put("manual", true);
-            save(id, data);
-        }} catch (Exception ignored) {} finally { network.unlock(); }
+        try {
+            synchronized (this) {
+                JSONObject data = row(id);
+                if (data.length() == 0) return;
+                data.remove("firstAutomaticWrite");
+                data.remove("libraryId");
+                data.remove("readId");
+                data.remove("matchedTitle");
+                data.remove("error");
+                data.put("sent", -1).put("manual", true);
+                save(id, data);
+            }
+        } catch (Exception ignored) {
+        } finally {
+            network.unlock();
+        }
     }
 
-    /** Removing an ABS library also removes its local Hardcover queue; no remote data is deleted. */
+    /**
+     * Removing an ABS library also removes its local Hardcover queue; no remote data is deleted.
+     */
     public synchronized void forgetBooks(Collection<String> ids) {
         SharedPreferences.Editor edit = prefs.edit();
         for (String id : ids) edit.remove(BOOK + id);
@@ -311,23 +452,31 @@ public final class HardcoverSync {
                     synchronized (this) {
                         if (generation() != gen || !enabled()) break;
                         JSONObject current = row(queued.id);
-                        if (current.optInt("libraryId") > 0 || current.optBoolean("manual")) continue;
-                        if (!HardcoverPolicy.mayAutoLink(read, current.optInt("percent", -1),
+                        if (current.optInt("libraryId") > 0 || current.optBoolean("manual"))
+                            continue;
+                        if (!HardcoverPolicy.mayAutoLink(
+                                read,
+                                current.optInt("percent", -1),
                                 read != null && alreadyLinked(queued.id, read.libraryId))) {
-                            current.put("manual", true).put("error", "Choose the matching Hardcover book.");
+                            current.put("manual", true)
+                                    .put("error", "Choose the matching Hardcover book.");
                             save(queued.id, current);
                             continue;
                         }
-                        current.put("libraryId", read.libraryId).put("readId", read.readId)
-                                .put("matchedTitle", read.title);
+                        current.put("libraryId", read.libraryId)
+                                .put("readId", read.readId)
+                                .put("matchedTitle", read.title)
+                                .put("firstAutomaticWrite", true);
                         save(queued.id, current);
                     }
-                    // Fetch the active session immediately before mutation, just as for manual links.
+                    // Fetch the active session immediately before mutation, just as for manual
+                    // links.
                     read = api.lookup(token, read.libraryId, account);
                 } else {
                     read = api.lookup(token, queued.libraryId, account);
                 }
                 int percent;
+                HardcoverPolicy.Action action;
                 synchronized (this) {
                     if (generation() != gen || !enabled() || !active.getAsBoolean()) break;
                     JSONObject current = row(queued.id);
@@ -335,16 +484,22 @@ public final class HardcoverSync {
                     percent = current.optInt("percent", -1);
                     if (percent < 0) continue;
                     // Re-reads are new sessions. Never update a finished/paused or different read.
-                    if (HardcoverPolicy.action(read, current.optInt("libraryId"),
-                            current.optInt("readId"), percent) == HardcoverPolicy.Action.REMATCH) {
-                        current.put("manual", true).put("error", "Choose a current Hardcover read again.");
+                    action =
+                            HardcoverPolicy.action(
+                                    read,
+                                    current.optInt("libraryId"),
+                                    current.optInt("readId"),
+                                    percent,
+                                    current.optBoolean("firstAutomaticWrite"));
+                    if (action == HardcoverPolicy.Action.REMATCH) {
+                        current.put("manual", true)
+                                .put("error", "Choose a current Hardcover read again.");
                         save(queued.id, current);
                         continue;
                     }
                 }
                 try {
-                    if (HardcoverPolicy.action(read, read.libraryId, read.readId, percent)
-                            == HardcoverPolicy.Action.UPDATE) api.update(token, read, percent);
+                    if (action == HardcoverPolicy.Action.UPDATE) api.update(token, read, percent);
                 } catch (HardcoverApi.Failure rejected) {
                     if (rejected.status != 400) throw rejected;
                     synchronized (this) {
@@ -360,6 +515,7 @@ public final class HardcoverSync {
                     JSONObject current = row(queued.id);
                     if (!current.optBoolean("manual") && current.optInt("readId") == read.readId) {
                         current.put("sent", percent).remove("error");
+                        current.remove("firstAutomaticWrite");
                         save(queued.id, current);
                     }
                     prefs.edit().remove("message").apply();
@@ -371,22 +527,27 @@ public final class HardcoverSync {
                 if (status == 401 || status == 403) needsReconnect();
                 else if (status == 400) {
                     // API/schema rejection is not cured by a continuous retry storm.
-                    prefs.edit().putString("message", safeError(failure)).putBoolean("blocked", true).apply();
+                    prefs.edit().putBoolean("blocked", true).apply();
                 }
             }
             prefs.edit().putString("message", safeError(failure)).apply();
-        } finally { network.unlock(); }
+        } finally {
+            network.unlock();
+        }
         return hasPending();
     }
 
     public static String safeError(Exception failure) {
         if (failure instanceof HardcoverApi.Failure) return failure.getMessage();
-        // These are our own user-visible IOException messages; never print a URL, response or token.
+        // These are our own user-visible IOException messages; never print a URL, response or
+        // token.
         String message = failure.getMessage();
-        if (message != null && (message.startsWith("Reconnect Hardcover") ||
-                message.startsWith("Hardcover sign-in") || message.startsWith("That Hardcover read") ||
-                message.startsWith("This Hardcover book") || message.equals("Hardcover account changed.")))
-            return message;
+        if (message != null
+                && (message.startsWith("Reconnect Hardcover")
+                        || message.startsWith("Hardcover sign-in")
+                        || message.startsWith("That Hardcover read")
+                        || message.startsWith("This Hardcover book")
+                        || message.equals("Hardcover account changed."))) return message;
         return "Could not connect to Hardcover. Try again.";
     }
 }

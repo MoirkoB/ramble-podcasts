@@ -5,29 +5,20 @@
 
 package app.ramblepodcast.ui.library
 
-import app.ramblepodcast.R
-import app.ramblepodcast.data.Feed
-import app.ramblepodcast.data.Store
-import app.ramblepodcast.playback.ListeningProgress
-import app.ramblepodcast.ui.common.Art
-import app.ramblepodcast.ui.player.clock
-
 import android.text.format.Formatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.semantics.stateDescription
-import app.ramblepodcast.ui.common.remainingLabel
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -43,9 +34,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.ramblepodcast.R
+import app.ramblepodcast.data.Feed
+import app.ramblepodcast.data.Store
+import app.ramblepodcast.playback.ListeningProgress
+import app.ramblepodcast.ui.common.Art
+import app.ramblepodcast.ui.common.remainingLabel
+import app.ramblepodcast.ui.player.clock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -73,7 +72,12 @@ internal fun PodcastSelector(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(9.dp),
         ) {
-            PodcastSelectorArt(store, selectedPodcast?.artwork, 32.dp, selectedPodcast?.audiobook == true)
+            PodcastSelectorArt(
+                store,
+                selectedPodcast?.artwork,
+                32.dp,
+                selectedPodcast?.audiobook == true,
+            )
             Text(
                 header,
                 Modifier.weight(1f, fill = false),
@@ -108,7 +112,14 @@ internal fun PodcastSelector(
                         )
                     },
                     onClick = { choosePodcast(subscription.key) },
-                    leadingIcon = { PodcastSelectorArt(store, subscription.artwork, 32.dp, subscription.audiobook) },
+                    leadingIcon = {
+                        PodcastSelectorArt(
+                            store,
+                            subscription.artwork,
+                            32.dp,
+                            subscription.audiobook,
+                        )
+                    },
                     trailingIcon = {
                         if (selectedPodcastKey == subscription.key)
                             Text("✓", Modifier.semantics { contentDescription = "Selected" })
@@ -120,7 +131,12 @@ internal fun PodcastSelector(
 }
 
 @Composable
-internal fun PodcastSelectorArt(store: Store, artwork: String?, size: androidx.compose.ui.unit.Dp, audiobook: Boolean = false) {
+internal fun PodcastSelectorArt(
+    store: Store,
+    artwork: String?,
+    size: androidx.compose.ui.unit.Dp,
+    audiobook: Boolean = false,
+) {
     if (audiobook) {
         Image(
             painterResource(R.drawable.ic_subscription_audiobook),
@@ -143,7 +159,12 @@ internal fun NoActivePodcasts(modifier: Modifier, onManage: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(painterResource(R.drawable.ic_library_empty), null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+            Icon(
+                painterResource(R.drawable.ic_library_empty),
+                null,
+                Modifier.size(72.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
             Text("No podcasts enabled", style = MaterialTheme.typography.headlineSmall)
             Button(onClick = onManage) { Text("Manage Subscriptions") }
         }
@@ -190,11 +211,28 @@ internal fun EpisodeList(
         ) {
             if (error.isNotEmpty())
                 item(key = "refresh-error") {
-                    Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.errorContainer) {
-                        Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(error, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer,
-                                style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                            TextButton(onClick = { store.refresh() }, enabled = !refreshing && !selecting) { Text("Retry") }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                error,
+                                Modifier.weight(1f),
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            TextButton(
+                                onClick = { store.refresh() },
+                                enabled = !refreshing && !selecting,
+                            ) {
+                                Text("Retry")
+                            }
                         }
                     }
                 }
@@ -204,10 +242,21 @@ internal fun EpisodeList(
                         Modifier.fillParentMaxSize().padding(24.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(painterResource(R.drawable.ic_library_empty), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.primary)
-                            Text(emptyMessage, style = MaterialTheme.typography.titleMedium,
-                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_library_empty),
+                                null,
+                                Modifier.size(64.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Text(
+                                emptyMessage,
+                                style = MaterialTheme.typography.titleMedium,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            )
                         }
                     }
                 }
@@ -246,47 +295,100 @@ private fun EpisodeRow(
     val isBook = Store.isAudiobook(ep.id)
     val remaining = remainingLabel(duration, if (played) 0 else progress, isBook)
     val percent = ListeningProgress.percentage(progress, duration, played)
-    val metadataPrefix = if (isBook) percent.takeIf { it >= 0 }?.let { "$it%" }.orEmpty() else source
+    val metadataPrefix =
+        if (isBook) percent.takeIf { it >= 0 }?.let { "$it%" }.orEmpty() else source
     Surface(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .combinedClickable(onClick = open, onLongClick = hold, onLongClickLabel = "Select episode")
-            .semantics { if (active) stateDescription = "Current episode"; if (selected) stateDescription = "Selected" },
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .combinedClickable(
+                    onClick = open,
+                    onLongClick = hold,
+                    onLongClickLabel = "Select episode",
+                )
+                .semantics {
+                    if (active) stateDescription = "Current episode"
+                    if (selected) stateDescription = "Selected"
+                },
         shape = RoundedCornerShape(12.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+        color =
+            if (selected) MaterialTheme.colorScheme.secondaryContainer
+            else androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 Column(Modifier.width(56.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Art(store, ep.artwork, Modifier.size(56.dp), ep.artworkUrls)
                     if (progress > 0 && duration > 0 && !played)
-                        LinearProgressIndicator(progress = { (progress.toFloat() / duration).coerceIn(0f, 1f) },
+                        LinearProgressIndicator(
+                            progress = { (progress.toFloat() / duration).coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth().height(3.dp).clip(CircleShape),
                             trackColor = MaterialTheme.colorScheme.primary.copy(alpha = .22f),
-                            gapSize = 0.dp, drawStopIndicator = {})
+                            gapSize = 0.dp,
+                            drawStopIndicator = {},
+                        )
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text(ep.title.ifBlank { "Untitled" }, maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleMedium,
-                        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
+                    Text(
+                        ep.title.ifBlank { "Untitled" },
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.titleMedium,
+                        color =
+                            if (active) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurface,
+                    )
                     if (isBook && ep.author.isNotBlank())
-                        Text(ep.author, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    if (metadataPrefix.isNotBlank() || remaining.isNotBlank() || status == Store.DOWNLOADED || status == Store.PENDING) {
+                        Text(
+                            ep.author,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    if (
+                        metadataPrefix.isNotBlank() ||
+                            remaining.isNotBlank() ||
+                            status == Store.DOWNLOADED ||
+                            status == Store.PENDING
+                    ) {
                         // The variable show name yields space to the fixed remaining time.
                         val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             if (metadataPrefix.isNotBlank())
-                                Text(metadataPrefix, Modifier.weight(1f, fill = false), maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = labelColor)
+                                Text(
+                                    metadataPrefix,
+                                    Modifier.weight(1f, fill = false),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = labelColor,
+                                )
                             if (metadataPrefix.isNotBlank() && remaining.isNotBlank())
-                                Text(" · ", style = MaterialTheme.typography.bodySmall, color = labelColor)
+                                Text(
+                                    " · ",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = labelColor,
+                                )
                             if (remaining.isNotBlank())
-                                Text(if (isBook) remaining.removeSuffix(" in book") else remaining,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = MaterialTheme.typography.bodySmall, color = labelColor)
+                                Text(
+                                    if (isBook) remaining.removeSuffix(" in book") else remaining,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = labelColor,
+                                )
                             if (status == Store.DOWNLOADED) {
-                                if (metadataPrefix.isNotBlank() || remaining.isNotBlank()) Spacer(Modifier.width(6.dp))
+                                if (metadataPrefix.isNotBlank() || remaining.isNotBlank())
+                                    Spacer(Modifier.width(6.dp))
                                 Icon(
                                     painterResource(R.drawable.ic_player_downloaded),
                                     contentDescription = "Downloaded",
@@ -294,7 +396,8 @@ private fun EpisodeRow(
                                     tint = MaterialTheme.colorScheme.primary,
                                 )
                             } else if (status == Store.PENDING) {
-                                if (metadataPrefix.isNotBlank() || remaining.isNotBlank()) Spacer(Modifier.width(6.dp))
+                                if (metadataPrefix.isNotBlank() || remaining.isNotBlank())
+                                    Spacer(Modifier.width(6.dp))
                                 InlineDownloadProgress(store, ep.id)
                             }
                         }
@@ -310,12 +413,13 @@ private fun EpisodeRow(
 /** Same determinate/indeterminate progress as the player, as an inline status only. */
 @Composable
 private fun InlineDownloadProgress(store: Store, id: String) {
-    val progress by produceState<Float?>(null, store, id) {
-        while (true) {
-            value = withContext(Dispatchers.IO) { store.downloadProgress(id) }
-            delay(750)
+    val progress by
+        produceState<Float?>(null, store, id) {
+            while (true) {
+                value = withContext(Dispatchers.IO) { store.downloadProgress(id) }
+                delay(750)
+            }
         }
-    }
     val colors = MaterialTheme.colorScheme
     val ring = Modifier.size(16.dp)
     val fraction = progress
@@ -331,7 +435,8 @@ private fun InlineDownloadProgress(store: Store, id: String) {
         val animated by animateFloatAsState(target, tween(220), label = "download progress")
         CircularProgressIndicator(
             progress = { animated },
-            modifier = ring.semantics { contentDescription = "${(target * 100).toInt()}% downloaded" },
+            modifier =
+                ring.semantics { contentDescription = "${(target * 100).toInt()}% downloaded" },
             color = colors.primary,
             strokeWidth = 2.dp,
             trackColor = colors.onSurfaceVariant.copy(alpha = .2f),
@@ -341,35 +446,81 @@ private fun InlineDownloadProgress(store: Store, id: String) {
 
 @Composable
 internal fun SubscriptionSidebar(
-    store: Store, subscriptions: List<Store.Subscription>, selected: String?,
-    onChoose: (String?) -> Unit, onSettings: () -> Unit, modifier: Modifier, short: Boolean, enabled: Boolean,
+    store: Store,
+    subscriptions: List<Store.Subscription>,
+    selected: String?,
+    onChoose: (String?) -> Unit,
+    onSettings: () -> Unit,
+    modifier: Modifier,
+    short: Boolean,
+    enabled: Boolean,
 ) {
     Column(modifier.padding(8.dp).selectableGroup()) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Subscriptions", Modifier.weight(1f).padding(start = 8.dp),
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
-            if (short) IconButton(onClick = onSettings, enabled = enabled) { Icon(painterResource(R.drawable.ic_settings_cog), "Settings") }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Subscriptions",
+                Modifier.weight(1f).padding(start = 8.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.titleMedium,
+            )
+            if (short)
+                IconButton(onClick = onSettings, enabled = enabled) {
+                    Icon(painterResource(R.drawable.ic_settings_cog), "Settings")
+                }
         }
         SubscriptionSidebarRow(store, null, selected == null, enabled, { onChoose(null) })
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outlineVariant)
+        HorizontalDivider(
+            Modifier.padding(vertical = 4.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+        )
         LazyColumn(Modifier.weight(1f)) {
             items(subscriptions, key = { it.key }) { sub ->
-                SubscriptionSidebarRow(store, sub, selected == sub.key, enabled, { onChoose(sub.key) })
+                SubscriptionSidebarRow(
+                    store,
+                    sub,
+                    selected == sub.key,
+                    enabled,
+                    { onChoose(sub.key) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun SubscriptionSidebarRow(store: Store, sub: Store.Subscription?, selected: Boolean, enabled: Boolean, click: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp))
-        .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-        .selectable(selected, enabled = enabled, onClick = click, role = Role.Tab).padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+private fun SubscriptionSidebarRow(
+    store: Store,
+    sub: Store.Subscription?,
+    selected: Boolean,
+    enabled: Boolean,
+    click: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer
+                else androidx.compose.ui.graphics.Color.Transparent
+            )
+            .selectable(selected, enabled = enabled, onClick = click, role = Role.Tab)
+            .padding(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
         PodcastSelectorArt(store, sub?.artwork, 32.dp, sub?.audiobook == true)
-        Text(sub?.displayName ?: stringResource(R.string.app_name), Modifier.weight(1f), maxLines = 2,
-            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Text(
+            sub?.displayName ?: stringResource(R.string.app_name),
+            Modifier.weight(1f),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+        )
     }
 }
 

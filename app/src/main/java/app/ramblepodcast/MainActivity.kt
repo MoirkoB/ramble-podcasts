@@ -1,5 +1,26 @@
 package app.ramblepodcast
 
+import android.Manifest
+import android.app.NotificationManager
+import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.core.content.edit
+import androidx.lifecycle.lifecycleScope
+import androidx.window.layout.WindowInfoTracker
 import app.ramblepodcast.artwork.PodcastThemeArtwork
 import app.ramblepodcast.data.Feed
 import app.ramblepodcast.data.JobSchedules
@@ -9,38 +30,17 @@ import app.ramblepodcast.data.sync.ListeningSync
 import app.ramblepodcast.data.sync.ListeningSyncJob
 import app.ramblepodcast.ui.common.PodcastTheme
 import app.ramblepodcast.ui.library.LibraryScreen
-import app.ramblepodcast.ui.player.ChapterPicker
-import app.ramblepodcast.ui.player.PhonePlayback
 import app.ramblepodcast.ui.player.BookFold
+import app.ramblepodcast.ui.player.ChapterPicker
 import app.ramblepodcast.ui.player.LocalBookFold
 import app.ramblepodcast.ui.player.LocalTabletopFold
+import app.ramblepodcast.ui.player.PhonePlayback
 import app.ramblepodcast.ui.player.TabletopFold
-import androidx.window.layout.WindowInfoTracker
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.collect
-
-import android.Manifest
-import android.app.NotificationManager
-import android.content.ActivityNotFoundException
-import android.content.pm.PackageManager
-import android.os.Build
-import android.provider.Settings
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
-import android.os.Bundle
-import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -115,41 +115,60 @@ class MainActivity : ComponentActivity() {
 
     private fun needsNotificationPermission(): Boolean =
         Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
 
     private fun notificationPermissionAsked(): Boolean =
         getPreferences(Context.MODE_PRIVATE).getBoolean("newEpisodePermissionAsked", false)
 
     private fun requestNotificationPermission() {
-        if (requestingNotifications) return
+        if (Build.VERSION.SDK_INT < 33 || requestingNotifications) return
         requestingNotifications = true
-        getPreferences(Context.MODE_PRIVATE).edit().putBoolean("newEpisodePermissionAsked", true).apply()
+        getPreferences(Context.MODE_PRIVATE).edit { putBoolean("newEpisodePermissionAsked", true) }
         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun maybeRequestNotificationPermission() {
-        if (store.hasFeed() && store.newEpisodeNotifications() &&
-            needsNotificationPermission() && !notificationPermissionAsked()) requestNotificationPermission()
+        if (
+            store.hasFeed() &&
+                store.newEpisodeNotifications() &&
+                needsNotificationPermission() &&
+                !notificationPermissionAsked()
+        )
+            requestNotificationPermission()
     }
 
     private fun setEpisodeNotifications(enabled: Boolean) {
         store.setNewEpisodeNotifications(enabled)
         if (!enabled) return
-        if (needsNotificationPermission() &&
-            (!notificationPermissionAsked() ||
-                shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))) {
+        if (
+            needsNotificationPermission() &&
+                (!notificationPermissionAsked() ||
+                    shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS))
+        ) {
             requestNotificationPermission()
         } else if (!NewEpisodeNotifications.allowed(this)) {
-            val settings = if (needsNotificationPermission() || !getSystemService(NotificationManager::class.java).areNotificationsEnabled()) {
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-            } else {
-                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_CHANNEL_ID, NewEpisodeNotifications.CHANNEL)
-            }.putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            val settings =
+                if (
+                        needsNotificationPermission() ||
+                            !getSystemService(NotificationManager::class.java)
+                                .areNotificationsEnabled()
+                    ) {
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    } else {
+                        Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_CHANNEL_ID, NewEpisodeNotifications.CHANNEL)
+                    }
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
             try {
                 startActivity(settings)
             } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this, "Enable notifications in Android settings.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                        this,
+                        "Enable notifications in Android settings.",
+                        Toast.LENGTH_SHORT,
+                    )
+                    .show()
             }
         }
         revision++
@@ -216,11 +235,15 @@ class MainActivity : ComponentActivity() {
             // The browsing library uses its selected subscription (or Ramble's
             // original palette for the combined feed). The episode player and dock
             // independently derive their accent from the actual episode artwork.
-            val cover = remember(podcastKey, subscriptions) {
-                PodcastThemeArtwork.choose(subscriptions, podcastKey)
-            }
+            val cover =
+                remember(podcastKey, subscriptions) {
+                    PodcastThemeArtwork.choose(subscriptions, podcastKey)
+                }
             PodcastTheme(store, cover) {
-                CompositionLocalProvider(LocalTabletopFold provides tabletopFold, LocalBookFold provides bookFold) {
+                CompositionLocalProvider(
+                    LocalTabletopFold provides tabletopFold,
+                    LocalBookFold provides bookFold,
+                ) {
                     LibraryScreen(
                         store = store,
                         player = player,
@@ -259,7 +282,7 @@ class MainActivity : ComponentActivity() {
         store.refreshAudiobooks()
         store.refreshAbsProgress()
         store.queueCurrentHardcover()
-        app.ramblepodcast.ui.settings.RambleUpdater.check(this,false)
+        app.ramblepodcast.ui.settings.RambleUpdater.check(this, false)
     }
 
     override fun onStart() {
@@ -275,29 +298,32 @@ class MainActivity : ComponentActivity() {
         chapterImportRevision = store.chapterImportGeneration()
         player.connect()
         postureJob?.cancel()
-        postureJob = lifecycleScope.launch {
-            try {
-                WindowInfoTracker.getOrCreate(this@MainActivity)
-                    .windowLayoutInfo(this@MainActivity).collect { layout ->
-                        tabletopFold = TabletopFold.from(layout)
-                        bookFold = BookFold.from(layout)
-                    }
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                // Unsupported devices keep the ordinary layout.
-                tabletopFold = null
-                bookFold = null
+        postureJob =
+            lifecycleScope.launch {
+                try {
+                    WindowInfoTracker.getOrCreate(this@MainActivity)
+                        .windowLayoutInfo(this@MainActivity)
+                        .collect { layout ->
+                            tabletopFold = TabletopFold.from(layout)
+                            bookFold = BookFold.from(layout)
+                        }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Unsupported devices keep the ordinary layout.
+                    tabletopFold = null
+                    bookFold = null
+                }
             }
-        }
         ListeningSyncJob.configure(this)
         ListeningSync.get(this).kick(null)
-        absProgressPoll = lifecycleScope.launch {
-            while (isActive) {
-                delay(30_000)
-                store.refreshAbsProgress()
+        absProgressPoll =
+            lifecycleScope.launch {
+                while (isActive) {
+                    delay(30_000)
+                    store.refreshAbsProgress()
+                }
             }
-        }
     }
 
     override fun onStop() {

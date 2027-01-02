@@ -13,7 +13,11 @@ final class SubscriptionViewport {
     }
 
     static SubscriptionViewport resolve(
-            List<String> keys, String selected, int currentPage, boolean moving, boolean selecting) {
+            List<String> keys,
+            String selected,
+            int currentPage,
+            boolean moving,
+            boolean selecting) {
         String committed = keys.contains(selected) ? selected : null;
         if (selecting || currentPage < 0 || currentPage >= keys.size()) {
             return new SubscriptionViewport(committed, committed);

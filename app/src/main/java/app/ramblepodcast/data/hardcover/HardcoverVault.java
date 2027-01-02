@@ -5,11 +5,13 @@ import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
+
 import org.json.JSONObject;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
+
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
@@ -29,11 +31,15 @@ final class HardcoverVault {
         store.load(null);
         SecretKey existing = (SecretKey) store.getKey(ALIAS, null);
         if (existing != null) return existing;
-        KeyGenerator generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
-        generator.init(new KeyGenParameterSpec.Builder(ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build());
+        KeyGenerator generator =
+                KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        generator.init(
+                new KeyGenParameterSpec.Builder(
+                                ALIAS,
+                                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .build());
         return generator.generateKey();
     }
 
@@ -42,9 +48,14 @@ final class HardcoverVault {
         cipher.init(Cipher.ENCRYPT_MODE, key());
         cipher.updateAAD(name.getBytes(StandardCharsets.UTF_8));
         byte[] ciphertext = cipher.doFinal(json.toString().getBytes(StandardCharsets.UTF_8));
-        if (!preferences.edit().putString(name, Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)
-                + ":" + Base64.encodeToString(ciphertext, Base64.NO_WRAP)).commit())
-            throw new IOException("Could not save Hardcover authorization.");
+        if (!preferences
+                .edit()
+                .putString(
+                        name,
+                        Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP)
+                                + ":"
+                                + Base64.encodeToString(ciphertext, Base64.NO_WRAP))
+                .commit()) throw new IOException("Could not save Hardcover authorization.");
     }
 
     synchronized JSONObject get(String name) throws Exception {
@@ -53,11 +64,15 @@ final class HardcoverVault {
         String[] parts = stored.split(":", 2);
         if (parts.length != 2) throw new IOException("Invalid stored authorization.");
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128,
-                Base64.decode(parts[0], Base64.NO_WRAP)));
+        cipher.init(
+                Cipher.DECRYPT_MODE,
+                key(),
+                new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
         cipher.updateAAD(name.getBytes(StandardCharsets.UTF_8));
-        return new JSONObject(new String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)),
-                StandardCharsets.UTF_8));
+        return new JSONObject(
+                new String(
+                        cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)),
+                        StandardCharsets.UTF_8));
     }
 
     synchronized boolean remove(String name) {

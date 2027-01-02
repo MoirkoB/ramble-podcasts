@@ -319,10 +319,13 @@ final class EpisodeDownloads {
         try (Cursor cursor =
                 downloadManager.query(new DownloadManager.Query().setFilterById(row))) {
             if (cursor == null || !cursor.moveToFirst()) return null;
-            long downloaded = cursor.getLong(
-                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
-            long total = cursor.getLong(
-                    cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+            long downloaded =
+                    cursor.getLong(
+                            cursor.getColumnIndexOrThrow(
+                                    DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+            long total =
+                    cursor.getLong(
+                            cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
             return DownloadProgress.fraction(downloaded, total);
         } catch (RuntimeException unavailable) {
             return null;

@@ -98,7 +98,7 @@ final class DriveProgressTransport {
             JSONObject result =
                     json(
                             "/drive/v3/files?spaces=appDataFolder&pageSize=100&fields=nextPageToken,files%28id,name%29"
-                                + "&q="
+                                    + "&q="
                                     + Uri.encode("name contains '" + PREFIX + "'")
                                     + (page.isEmpty() ? "" : "&pageToken=" + Uri.encode(page)));
             JSONArray batch = result.optJSONArray("files");

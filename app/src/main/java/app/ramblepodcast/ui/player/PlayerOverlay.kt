@@ -5,10 +5,6 @@
 
 package app.ramblepodcast.ui.player
 
-import app.ramblepodcast.data.Feed
-import app.ramblepodcast.data.Store
-import app.ramblepodcast.ui.common.EpisodeArtworkTheme
-
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -24,6 +20,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import app.ramblepodcast.data.Feed
+import app.ramblepodcast.data.Store
+import app.ramblepodcast.ui.common.EpisodeArtworkTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -125,7 +124,8 @@ internal fun PlayerOverlay(
                             .clearAndSetSemantics {},
                         onOpen = null,
                         onToggle = null,
-                        subtitle = miniSubtitle, remaining = miniRemaining,
+                        subtitle = miniSubtitle,
+                        remaining = miniRemaining,
                     )
             }
         }

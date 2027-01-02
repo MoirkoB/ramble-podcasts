@@ -30,8 +30,9 @@ public final class NewEpisodeNotifications {
 
     public static void configure(Context context) {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
-        NotificationChannel channel = new NotificationChannel(
-                CHANNEL, "New episodes", NotificationManager.IMPORTANCE_DEFAULT);
+        NotificationChannel channel =
+                new NotificationChannel(
+                        CHANNEL, "New episodes", NotificationManager.IMPORTANCE_DEFAULT);
         channel.setDescription("New podcast episodes found during feed checks");
         manager.createNotificationChannel(channel);
     }
@@ -43,7 +44,8 @@ public final class NewEpisodeNotifications {
         NotificationManager manager = context.getSystemService(NotificationManager.class);
         NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
         return manager.areNotificationsEnabled()
-                && (channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
+                && (channel == null
+                        || channel.getImportance() != NotificationManager.IMPORTANCE_NONE);
     }
 
     public static void cancel(Context context) {
@@ -101,23 +103,31 @@ public final class NewEpisodeNotifications {
                 batch.appendPrevious(extras.getInt(COUNT), extras.getStringArrayList(LINES));
                 break;
             }
-            Intent open = new Intent(context, MainActivity.class)
-                    .setAction(OPEN_LIBRARY)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            PendingIntent content = PendingIntent.getActivity(
-                    context, ID, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Intent open =
+                    new Intent(context, MainActivity.class)
+                            .setAction(OPEN_LIBRARY)
+                            .addFlags(
+                                    Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                            | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent content =
+                    PendingIntent.getActivity(
+                            context,
+                            ID,
+                            open,
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Bundle state = new Bundle();
             state.putInt(COUNT, batch.count);
             state.putStringArrayList(LINES, batch.lines);
-            Notification.Builder alert = new Notification.Builder(context, CHANNEL)
-                    .setSmallIcon(R.drawable.ic_new_episode_notification)
-                    .setContentIntent(content)
-                    .setAutoCancel(true)
-                    .setVisibility(Notification.VISIBILITY_PRIVATE)
-                    .setCategory(Notification.CATEGORY_STATUS)
-                    .setShowWhen(true)
-                    .setWhen(System.currentTimeMillis())
-                    .addExtras(state);
+            Notification.Builder alert =
+                    new Notification.Builder(context, CHANNEL)
+                            .setSmallIcon(R.drawable.ic_new_episode_notification)
+                            .setContentIntent(content)
+                            .setAutoCancel(true)
+                            .setVisibility(Notification.VISIBILITY_PRIVATE)
+                            .setCategory(Notification.CATEGORY_STATUS)
+                            .setShowWhen(true)
+                            .setWhen(System.currentTimeMillis())
+                            .addExtras(state);
             if (batch.count == 1) {
                 alert.setContentTitle(batch.singleTitle)
                         .setContentText(batch.singleShow)
@@ -125,8 +135,8 @@ public final class NewEpisodeNotifications {
                         .setStyle(new Notification.BigTextStyle().bigText(batch.singleShow));
             } else {
                 String heading = batch.count + " new episodes";
-                Notification.InboxStyle inbox = new Notification.InboxStyle()
-                        .setBigContentTitle(heading);
+                Notification.InboxStyle inbox =
+                        new Notification.InboxStyle().setBigContentTitle(heading);
                 for (String line : batch.lines) inbox.addLine(line);
                 if (batch.count > batch.lines.size())
                     inbox.setSummaryText("+" + (batch.count - batch.lines.size()) + " more");

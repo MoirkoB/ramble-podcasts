@@ -20,6 +20,10 @@ import java.util.regex.Pattern;
 
 /** Audiobookshelf's account-scoped API. No bearer credentials in URLs or redirects. */
 public final class AbsClient {
+    private static final Pattern ITEM_ID = Pattern.compile("[A-Za-z0-9_-]{1,128}");
+    private static final Pattern YEAR = Pattern.compile("[0-9]{4}");
+    private static final Pattern SERIES_NUMBER =
+            Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)");
     private static final Pattern FILE_ROUTE =
             Pattern.compile("/api/items/[A-Za-z0-9_-]+/file/[A-Za-z0-9_-]+");
     private static final Pattern UNESCAPED_PERCENT = Pattern.compile("%(?![0-9a-fA-F]{2})");
@@ -125,9 +129,16 @@ public final class AbsClient {
                         "HTTP is available for private LAN or Tailscale addresses only.");
     }
 
+    static boolean validId(String value) {
+        return value != null && ITEM_ID.matcher(value).matches();
+    }
+
+    public static boolean numericSequence(String value) {
+        return SERIES_NUMBER.matcher(value).matches();
+    }
+
     public static String id(String value) throws IOException {
-        if (value == null || !value.matches("[A-Za-z0-9_-]{1,128}"))
-            throw new IOException("Invalid Audiobookshelf item ID.");
+        if (!validId(value)) throw new IOException("Invalid Audiobookshelf item ID.");
         return value;
     }
 
@@ -290,27 +301,49 @@ public final class AbsClient {
         return authorized("GET", "/api/items/" + id(book) + "/cover?width=720", null, 12 << 20);
     }
 
-    /** Publication order uses ABS metadata, never the date a book was added to the server.
-     * A year-only release sorts at the start of that year; unknown releases remain undated.
+    /**
+     * Publication order uses ABS metadata, never the date a book was added to the server. A
+     * year-only release sorts at the start of that year; unknown releases remain undated.
      */
     static String releaseDate(JSONObject metadata) {
-        String date = metadata.isNull("publishedDate") ? "" : metadata.optString("publishedDate", "").trim();
+        String date =
+                metadata.isNull("publishedDate")
+                        ? ""
+                        : metadata.optString("publishedDate", "").trim();
         if (!date.isEmpty()) {
-            try { return java.time.LocalDate.parse(date).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString(); }
-            catch (java.time.DateTimeException ignored) {}
-            try { return java.time.OffsetDateTime.parse(date).toInstant().toString(); }
-            catch (java.time.DateTimeException ignored) {}
+            try {
+                return java.time.LocalDate.parse(date)
+                        .atStartOfDay(java.time.ZoneOffset.UTC)
+                        .toInstant()
+                        .toString();
+            } catch (java.time.DateTimeException ignored) {
+            }
+            try {
+                return java.time.OffsetDateTime.parse(date).toInstant().toString();
+            } catch (java.time.DateTimeException ignored) {
+            }
         }
-        String year = metadata.isNull("publishedYear") ? "" : metadata.optString("publishedYear", "").trim();
-        if (year.matches("[0-9]{4}") && !year.equals("0000")) {
-            return java.time.Year.parse(year).atDay(1).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toString();
+        String year =
+                metadata.isNull("publishedYear")
+                        ? ""
+                        : metadata.optString("publishedYear", "").trim();
+        if (YEAR.matcher(year).matches() && !year.equals("0000")) {
+            return java.time.Year.parse(year)
+                    .atDay(1)
+                    .atStartOfDay(java.time.ZoneOffset.UTC)
+                    .toInstant()
+                    .toString();
         }
         return "";
     }
 
     private static final class SeriesInfo {
         final String name, sequence;
-        SeriesInfo(String name, String sequence) { this.name = name; this.sequence = sequence; }
+
+        SeriesInfo(String name, String sequence) {
+            this.name = name;
+            this.sequence = sequence;
+        }
     }
 
     private static String text(JSONObject value, String key) {
@@ -341,7 +374,7 @@ public final class AbsClient {
         int separator = label.lastIndexOf(" #");
         if (!label.contains(",") && separator > 0) {
             String sequence = label.substring(separator + 2).trim();
-            if (sequence.matches("[+-]?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)"))
+            if (numericSequence(sequence))
                 return new SeriesInfo(label.substring(0, separator).trim(), sequence);
         }
         // Only ambiguous or unnumbered minified labels need an expanded item lookup.
@@ -349,7 +382,8 @@ public final class AbsClient {
         try {
             structured = structuredSeries(detail(bookId).optJSONObject("metadata"));
             if (structured != null) return structured;
-        } catch (Exception ignored) {}
+        } catch (Exception ignored) {
+        }
         return label.contains(",") ? new SeriesInfo("", "") : new SeriesInfo(label, "");
     }
 
@@ -424,18 +458,35 @@ public final class AbsClient {
 
     public JSONObject progress(String book) throws Exception {
         try {
-            return json("GET", "/api/me/progress/" + id(book), null);
+            JSONObject result = json("GET", "/api/me/progress/" + id(book), null);
+            // Only a 404 identifies a missing record. An empty successful response is ambiguous.
+            if (result.length() == 0
+                    || !result.isNull("episodeId")
+                    || (result.has("libraryItemId") && !book.equals(result.opt("libraryItemId")))) {
+                throw new IOException("Unexpected audiobook progress response.");
+            }
+            return result;
         } catch (HttpError e) {
             if (e.status == 404) return new JSONObject();
             throw e;
         }
     }
 
-    public void update(String book, long position, long duration, boolean finished,
-                       JSONObject remote, long writeTime) throws Exception {
-        // Only write completion state for an explicit completion/reset, not ordinary position updates.
-        authorized("PATCH", "/api/me/progress/" + id(book),
-                AbsProgress.payload(position, duration, finished, remote, writeTime), 1 << 20);
+    public void update(
+            String book,
+            long position,
+            long duration,
+            boolean finished,
+            JSONObject remote,
+            long writeTime)
+            throws Exception {
+        // Only write completion state for an explicit completion/reset, not ordinary position
+        // updates.
+        authorized(
+                "PATCH",
+                "/api/me/progress/" + id(book),
+                AbsProgress.payload(position, duration, finished, remote, writeTime),
+                1 << 20);
     }
 
     public JSONObject detail(String book) throws Exception {
@@ -461,10 +512,7 @@ public final class AbsClient {
         if (!url.startsWith(base + "/")) throw new IOException("Unexpected audiobook destination.");
         String route = url.substring(base.length());
         // The current server distinguishes direct streaming and permission-checked downloads.
-        String downloadUrl =
-                FILE_ROUTE.matcher(route).matches()
-                        ? url + "/download"
-                        : url;
+        String downloadUrl = FILE_ROUTE.matcher(route).matches() ? url + "/download" : url;
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 return AbsTransfer.fetch(
@@ -529,7 +577,9 @@ public final class AbsClient {
             // modern servers use item/file IDs. Preserve valid escapes without treating
             // literal filename characters as URL query or fragment delimiters.
             String encoded =
-                    UNESCAPED_PERCENT.matcher(path).replaceAll("%25")
+                    UNESCAPED_PERCENT
+                            .matcher(path)
+                            .replaceAll("%25")
                             .replace(" ", "%20")
                             .replace("#", "%23")
                             .replace("?", "%3F");
@@ -539,8 +589,7 @@ public final class AbsClient {
                     throw new IOException("Unexpected Audiobookshelf audio path.");
             String url = URI.create(base + relative.toASCIIString()).toASCIIString();
             URI uri = URI.create(url);
-            if (!uri.getHost().equalsIgnoreCase(host)
-                    || uri.getRawUserInfo() != null)
+            if (!uri.getHost().equalsIgnoreCase(host) || uri.getRawUserInfo() != null)
                 throw new IOException("Unexpected audiobook host.");
             long duration = millis(t.optDouble("duration", 0));
             if (duration <= 0) throw new IOException("Missing audiobook track length.");

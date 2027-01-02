@@ -83,8 +83,7 @@ public final class ChapterTimelineTest {
     @Test
     public void chapterProgressIsAlwaysEnabledForAudiobooksOnly() {
         List<Feed.Chapter> chapters = List.of(at(0), at(30000), at(60000));
-        ChapterTimeline.SeekRange book =
-                ChapterTimeline.seekRange(chapters, 45000, 120000, true);
+        ChapterTimeline.SeekRange book = ChapterTimeline.seekRange(chapters, 45000, 120000, true);
         assertEquals(1, book.chapterIndex);
         assertEquals(30000, book.startMs);
         assertEquals(60000, book.endMs);
@@ -126,8 +125,7 @@ public final class ChapterTimelineTest {
         assertEquals(-1, ChapterTimeline.seekRange(chapters, -1, 60000, true).chapterIndex);
         assertEquals(-1, ChapterTimeline.seekRange(chapters, 30000, 0, true).chapterIndex);
         assertEquals(-1, ChapterTimeline.seekRange(List.of(), 30000, 60000, true).chapterIndex);
-        ChapterTimeline.SeekRange range =
-                ChapterTimeline.seekRange(chapters, 35000, 60000, true);
+        ChapterTimeline.SeekRange range = ChapterTimeline.seekRange(chapters, 35000, 60000, true);
         assertEquals(2, range.chapterIndex);
         assertEquals(30000, range.startMs);
         assertEquals(60000, range.endMs);

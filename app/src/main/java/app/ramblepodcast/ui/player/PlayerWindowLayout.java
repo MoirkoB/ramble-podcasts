@@ -13,7 +13,9 @@ final class PlayerWindowLayout {
     // A nearly square cover display can keep a substantial square cover beside
     // the seek/transport area; do not activate for the Fold's tall cover display.
     static boolean useCoverSplit(float widthDp, float heightDp) {
-        return useCompactPlayer(widthDp, heightDp) && widthDp >= 320f && heightDp >= 280f
+        return useCompactPlayer(widthDp, heightDp)
+                && widthDp >= 320f
+                && heightDp >= 280f
                 && widthDp >= heightDp * .90f;
     }
 

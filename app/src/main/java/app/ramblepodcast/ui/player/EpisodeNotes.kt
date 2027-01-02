@@ -24,10 +24,7 @@ internal fun notesWithLinks(context: Context, raw: String, color: Color): Annota
     val cleaned = raw.replace("\r\n", "\n").trim()
     val htmlSource =
         if (cleaned.contains('<')) cleaned
-        else
-            cleaned.htmlEncode()
-                .replace(Regex("\n{2,}"), "<br><br>")
-                .replace("\n", "<br>")
+        else cleaned.htmlEncode().replace(Regex("\n{2,}"), "<br><br>").replace("\n", "<br>")
     val html = Html.fromHtml(htmlSource, Html.FROM_HTML_MODE_LEGACY)
     val plain = SpannableString(html.toString())
     Linkify.addLinks(plain, Linkify.WEB_URLS)
@@ -92,12 +89,7 @@ internal fun notesWithLinks(context: Context, raw: String, color: Color): Annota
                                 .addCategory(Intent.CATEGORY_BROWSABLE)
                         )
                     } catch (_: ActivityNotFoundException) {
-                        android.widget.Toast.makeText(
-                                context,
-                                "No browser available",
-                                android.widget.Toast.LENGTH_SHORT,
-                            )
-                            .show()
+                        Toast.makeText(context, "No browser available", Toast.LENGTH_SHORT).show()
                     }
                 },
                 from,

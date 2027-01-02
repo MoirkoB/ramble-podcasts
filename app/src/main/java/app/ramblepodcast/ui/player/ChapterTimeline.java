@@ -65,19 +65,17 @@ public final class ChapterTimeline {
     }
 
     /** Audiobooks use the current chapter when known; podcasts use the full episode. */
-    static SeekRange seekRange(List<Feed.Chapter> chapters, long positionMs, long durationMs,
-            boolean audiobook) {
+    static SeekRange seekRange(
+            List<Feed.Chapter> chapters, long positionMs, long durationMs, boolean audiobook) {
         long end = Math.max(0, durationMs);
-        if (!audiobook || end == 0 || positionMs < 0)
-            return new SeekRange(0, end, -1);
+        if (!audiobook || end == 0 || positionMs < 0) return new SeekRange(0, end, -1);
         // At the end of playback retain the last real chapter, not an end sentinel.
         int index = currentIndex(chapters, Math.min(positionMs, end - 1));
         if (index < 0) return new SeekRange(0, end, -1);
         long start = chapters.get(index).startMs;
         if (start < 0 || start >= end) return new SeekRange(0, end, -1);
-        long chapterEnd = index + 1 < chapters.size()
-                ? Math.min(end, chapters.get(index + 1).startMs)
-                : end;
+        long chapterEnd =
+                index + 1 < chapters.size() ? Math.min(end, chapters.get(index + 1).startMs) : end;
         return chapterEnd > start
                 ? new SeekRange(start, chapterEnd, index)
                 : new SeekRange(0, end, -1);

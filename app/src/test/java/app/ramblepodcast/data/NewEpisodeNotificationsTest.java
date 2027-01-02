@@ -1,7 +1,9 @@
 package app.ramblepodcast.data;
 
 import static org.junit.Assert.*;
+
 import org.junit.Test;
+
 import java.util.Arrays;
 
 public final class NewEpisodeNotificationsTest {
@@ -25,8 +27,13 @@ public final class NewEpisodeNotificationsTest {
         batch.add("Show B", "Episode 2");
         batch.appendPrevious(3, Arrays.asList("Show C · Episode 3", "Show D · Episode 4"));
         assertEquals(5, batch.count);
-        assertEquals(Arrays.asList("Show A · Episode 1", "Show B · Episode 2",
-                "Show C · Episode 3", "Show D · Episode 4"), batch.lines);
+        assertEquals(
+                Arrays.asList(
+                        "Show A · Episode 1",
+                        "Show B · Episode 2",
+                        "Show C · Episode 3",
+                        "Show D · Episode 4"),
+                batch.lines);
     }
 
     @Test

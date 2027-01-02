@@ -47,7 +47,8 @@ public final class CommentChapters {
         }
 
         String url() {
-            return "https://www.youtube.com/watch?v=" + video
+            return "https://www.youtube.com/watch?v="
+                    + video
                     + (comment.isEmpty() ? "" : "&lc=" + comment);
         }
     }
@@ -82,7 +83,8 @@ public final class CommentChapters {
             if (video == null || !VIDEO.matcher(video).matches()) return null;
             if (!requireComment) return new Link(video, "");
             return comment != null && COMMENT.matcher(comment).matches()
-                    ? new Link(video, comment) : null;
+                    ? new Link(video, comment)
+                    : null;
         } catch (IllegalArgumentException | IndexOutOfBoundsException ignored) {
             return null;
         }
@@ -104,7 +106,8 @@ public final class CommentChapters {
     static boolean maySearchNavigate(String url) {
         try {
             URI uri = URI.create(url);
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getPort() != -1
+            if (!"https".equalsIgnoreCase(uri.getScheme())
+                    || uri.getPort() != -1
                     || uri.getRawUserInfo() != null) return false;
             if ("consent.youtube.com".equalsIgnoreCase(uri.getHost())) return true;
             return youtubeHost(uri.getHost()) && "/results".equals(uri.getPath())

@@ -67,25 +67,29 @@ internal fun ColumnScope.EpisodeDetails(
     ) { page ->
         val scroll = notesScroll[page]
         BoxWithConstraints(Modifier.fillMaxSize()) {
-        // Leave enough scroll room to align even the final chapter at the top. The final row and
-        // existing chapter actions occupy at least 160dp; do not extend an empty/error page.
-        val bottomSpace = if (page == 1 && chaptersPresent) (maxHeight - 160.dp).coerceAtLeast(24.dp) else 24.dp
-        LazyColumn(
-            state = scroll,
-            modifier =
-                Modifier.fillMaxSize()
-                    .then(
-                        if (sliding)
-                            Modifier.pullDownFromNotesTop(detailsState, scroll, notesDensity) {
-                                close ->
-                                onPullFinished(close)
-                            }
-                        else Modifier
-                    ),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottomSpace),
-        ) {
-            if (page == 0) item { description() } else chapters()
-        }
+            // Leave enough scroll room to align even the final chapter at the top. The final row
+            // and
+            // existing chapter actions occupy at least 160dp; do not extend an empty/error page.
+            val bottomSpace =
+                if (page == 1 && chaptersPresent) (maxHeight - 160.dp).coerceAtLeast(24.dp)
+                else 24.dp
+            LazyColumn(
+                state = scroll,
+                modifier =
+                    Modifier.fillMaxSize()
+                        .then(
+                            if (sliding)
+                                Modifier.pullDownFromNotesTop(detailsState, scroll, notesDensity) {
+                                    close ->
+                                    onPullFinished(close)
+                                }
+                            else Modifier
+                        ),
+                contentPadding =
+                    PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = bottomSpace),
+            ) {
+                if (page == 0) item { description() } else chapters()
+            }
         }
     }
 }

@@ -16,12 +16,12 @@ public final class OpmlCodecTest {
         List<OpmlCodec.Entry> feeds =
                 read(
                         "<opml version='2.0'><head/><body><outline text='Folder'><outline"
-                            + " text='First &amp; second'"
-                            + " xmlUrl='https://x.test/rss?a=1&amp;b=2'/><outline"
-                            + " xmlUrl='https://x.test/rss?a=1&amp;b=2' title='Duplicate'/><outline"
-                            + " xmlurl='https://y.test/feed' title='Title'"
-                            + " text='Other'/></outline><outline text='No feed here'"
-                            + " htmlUrl='https://z.test'/></body></opml>");
+                                + " text='First &amp; second'"
+                                + " xmlUrl='https://x.test/rss?a=1&amp;b=2'/><outline"
+                                + " xmlUrl='https://x.test/rss?a=1&amp;b=2' title='Duplicate'/><outline"
+                                + " xmlurl='https://y.test/feed' title='Title'"
+                                + " text='Other'/></outline><outline text='No feed here'"
+                                + " htmlUrl='https://z.test'/></body></opml>");
         assertEquals(2, feeds.size());
         assertEquals("https://x.test/rss?a=1&b=2", feeds.get(0).url);
         assertEquals("First & second", feeds.get(0).title);

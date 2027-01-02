@@ -2,27 +2,26 @@
 
 package app.ramblepodcast.ui.settings
 
-import app.ramblepodcast.data.sync.ListeningSync
-
 import android.app.Activity
 import android.content.SharedPreferences
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import app.ramblepodcast.ui.common.SettingsBackButton
+import androidx.compose.material3.*
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import app.ramblepodcast.data.sync.ListeningSync
+import app.ramblepodcast.ui.common.SettingsBackButton
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import java.text.DateFormat
@@ -70,8 +69,10 @@ internal fun ListeningSyncSettings() {
         }
 
     if (!connected) {
-        Text("Sync listening progress and played episodes through Google Drive. Downloads and feed URLs stay on this phone.",
-            style = MaterialTheme.typography.bodyMedium)
+        Text(
+            "Sync listening progress and played episodes through Google Drive. Downloads and feed URLs stay on this phone.",
+            style = MaterialTheme.typography.bodyMedium,
+        )
         OutlinedButton(
             enabled = !working,
             onClick = {
@@ -104,10 +105,12 @@ internal fun ListeningSyncSettings() {
         Text(
             if (last > 0)
                 if (android.text.format.DateUtils.isToday(last))
-                    "Last synced today at " + android.text.format.DateFormat.getTimeFormat(context).format(Date(last))
-                else "Last synced: " +
-                    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
-                        .format(Date(last))
+                    "Last synced today at " +
+                        android.text.format.DateFormat.getTimeFormat(context).format(Date(last))
+                else
+                    "Last synced: " +
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                            .format(Date(last))
             else "First sync pending",
             style = MaterialTheme.typography.bodySmall,
         )
@@ -129,14 +132,20 @@ internal fun ListeningSyncSettings() {
         HorizontalDivider()
         DisclosureRow("Sync details", details) { details = !details }
         if (details) {
-            Text("Listening progress and played state sync. Add the same feeds on both phones. Downloads and feed URLs stay local.",
-                style = MaterialTheme.typography.bodyMedium)
-            TextButton(onClick = {
-                details = false
-                sync.disconnect()
-                working = false
-                notice = null
-            }) { Text("Disconnect") }
+            Text(
+                "Listening progress and played state sync. Add the same feeds on both phones. Downloads and feed URLs stay local.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(
+                onClick = {
+                    details = false
+                    sync.disconnect()
+                    working = false
+                    notice = null
+                }
+            ) {
+                Text("Disconnect")
+            }
         }
     }
     notice?.let {
@@ -151,14 +160,31 @@ internal fun ListeningSyncSettings() {
 @Composable
 internal fun SyncScreen(onBack: () -> Unit, embedded: Boolean) {
     Scaffold(
-        contentWindowInsets = if (embedded) WindowInsets(0,0,0,0) else ScaffoldDefaults.contentWindowInsets,
-        topBar = { TopAppBar(title = { Text("Sync across phones") },
-            navigationIcon = { if (!embedded) SettingsBackButton(onBack) },
-            windowInsets = if (embedded) WindowInsets(0,0,0,0) else TopAppBarDefaults.windowInsets) }
+        contentWindowInsets =
+            if (embedded) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
+        topBar = {
+            TopAppBar(
+                title = { Text("Sync across phones") },
+                navigationIcon = { if (!embedded) SettingsBackButton(onBack) },
+                windowInsets =
+                    if (embedded) WindowInsets(0, 0, 0, 0) else TopAppBarDefaults.windowInsets,
+            )
+        },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState()).padding(16.dp)) {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            Modifier.fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
+            Surface(
+                shape = MaterialTheme.shapes.large,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     ListeningSyncSettings()
                 }
             }

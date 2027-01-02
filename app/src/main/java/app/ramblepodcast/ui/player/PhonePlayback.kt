@@ -1,8 +1,5 @@
 package app.ramblepodcast.ui.player
 
-import app.ramblepodcast.data.Feed
-import app.ramblepodcast.playback.Playback
-
 import android.content.ComponentName
 import android.content.Context
 import android.media.MediaMetadata
@@ -11,6 +8,8 @@ import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.os.Bundle
 import androidx.compose.runtime.*
+import app.ramblepodcast.data.Feed
+import app.ramblepodcast.playback.Playback
 
 /** Activity-scoped connection to the service. Only the service owns the audio player. */
 internal class PhonePlayback(context: Context) {
