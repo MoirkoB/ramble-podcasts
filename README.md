@@ -28,3 +28,7 @@ Requires Android 9 or later.
 See [DEVELOPMENT.md](DEVELOPMENT.md) for build and testing instructions.
 
 [Changelog](CHANGELOG.md) · [Privacy policy](docs/privacy.html)
+
+## License
+
+Ramble's own code is licensed under [GPLv3 (version 3 only)](LICENSE), with a narrow [Google Play services linking exception](LICENSE-EXCEPTION). See the [third-party notices](THIRD_PARTY_NOTICES.md) for separately licensed components.

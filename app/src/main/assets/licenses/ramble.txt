@@ -1,0 +1,11 @@
+Ramble
+Copyright (C) 2026–2027 MoirkoB.
+Ramble's original code is provided under the GNU General Public License, version 3 only, with the additional permission below. Third-party components remain subject to their own licenses. Ramble is provided without warranty, as explained in the GPL.
+
+Additional permission for Google Play services
+
+Under section 7 of the GNU General Public License, version 3, the copyright holders of Ramble grant permission to combine or link Ramble (including modified versions) with the Google Play services Android client libraries published by Google under com.google.android.gms and licensed under the Android Software Development Kit License, and to convey the resulting work, provided that the terms applicable to those libraries and the GNU GPL version 3 obligations applicable to Ramble and any other covered components are satisfied.
+
+The Corresponding Source for a resulting work conveyed under this permission need not include the source code of those separately licensed Google Play services client libraries. It must otherwise meet the Corresponding Source requirements of the GNU GPL version 3.
+
+This permission does not license Google's libraries under the GPL and does not permit combining Ramble with other GPL-incompatible libraries. You may remove this additional permission from a modified version of Ramble.

@@ -216,6 +216,7 @@ internal fun SettingsScreen(
                 SettingsLink("Updates", onUpdates)
                 WebsiteSettingsLink()
                 GitHubSettingsLink()
+                LicenseSettingsLink()
             }
         }
         item {

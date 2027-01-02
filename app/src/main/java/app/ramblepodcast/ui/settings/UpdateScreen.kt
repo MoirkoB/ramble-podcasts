@@ -280,6 +280,7 @@ internal fun UpdateScreen(back: () -> Unit, embedded: Boolean) {
                     Column {
                         WebsiteSettingsLink()
                         GitHubSettingsLink()
+                        LicenseSettingsLink()
                     }
                 }
             }

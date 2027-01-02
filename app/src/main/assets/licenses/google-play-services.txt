@@ -1,0 +1,14 @@
+Google Play services client libraries
+Supplied by Google.
+
+These components are separately licensed under the Android Software Development Kit License. Ramble's GPLv3 linking exception applies only to these separately licensed Google Play services client libraries. Their original license terms remain in effect.
+
+License terms: https://developer.android.com/studio/terms
+
+com.google.android.gms:play-services-auth:21.4.0
+com.google.android.gms:play-services-auth-api-phone:18.0.2
+com.google.android.gms:play-services-auth-base:18.0.10
+com.google.android.gms:play-services-base:18.5.0
+com.google.android.gms:play-services-basement:18.5.0
+com.google.android.gms:play-services-fido:20.0.1
+com.google.android.gms:play-services-tasks:18.2.0

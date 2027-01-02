@@ -1,5 +1,9 @@
 # Changes
 
+## 2.1.3
+
+- License Ramble under GPLv3 and add an About entry with the project license and third-party notices.
+
 ## 2.1.2
 
 - Choose how often Ramble automatically checks for updates when opened: hourly, daily, weekly or monthly. Automatic checks can be disabled; manual checks are always available.
