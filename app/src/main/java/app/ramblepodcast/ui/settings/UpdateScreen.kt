@@ -135,7 +135,10 @@ internal fun UpdateScreen(back: () -> Unit, embedded: Boolean) {
                 enabled=!state.checking && !state.downloading && !installing) { Text("Check for updates") }
             if (embedded) {
                 Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
-                    GitHubSettingsLink()
+                    Column {
+                        WebsiteSettingsLink()
+                        GitHubSettingsLink()
+                    }
                 }
             }
         }

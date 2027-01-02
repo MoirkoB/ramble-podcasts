@@ -14,10 +14,10 @@ import app.ramblepodcast.data.NewEpisodeNotifications
 import android.content.ClipboardManager
 import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.widget.Toast
 import app.ramblepodcast.data.update.ReleaseUpdate
 import androidx.activity.compose.BackHandler
+import androidx.core.net.toUri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
@@ -169,6 +169,7 @@ internal fun SettingsScreen(
     onDownloads: () -> Unit,
     onBackup: () -> Unit,
     onSync: () -> Unit,
+    onHardcover: () -> Unit,
     onUpdates: () -> Unit,
     revision: Int,
     onEpisodeNotifications: (Boolean) -> Unit,
@@ -190,11 +191,13 @@ internal fun SettingsScreen(
             SettingsGroup("Data") {
                 SettingsLink("Backup and import", onBackup)
                 SettingsLink("Sync across phones", onSync)
+                SettingsLink("Hardcover", onHardcover)
             }
         }
         item {
             SettingsGroup("About") {
                 SettingsLink("Updates", onUpdates)
+                WebsiteSettingsLink()
                 GitHubSettingsLink()
             }
         }
@@ -263,20 +266,29 @@ private fun SettingsLink(label: String, click: () -> Unit, enabled: Boolean = tr
 
 @Composable
 internal fun GitHubSettingsLink() {
+    ExternalSettingsLink("GitHub", "https://github.com/" + ReleaseUpdate.REPOSITORY, R.drawable.ic_github)
+}
+
+@Composable
+internal fun WebsiteSettingsLink() {
+    ExternalSettingsLink("Website", "https://moirkob.github.io/ramble-podcasts-abs/", R.drawable.ic_website)
+}
+
+@Composable
+private fun ExternalSettingsLink(label: String, url: String, icon: Int) {
     val context = LocalContext.current
     ListItem(
-        headlineContent = { Text("GitHub") },
+        headlineContent = { Text(label) },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         trailingContent = {
-            Icon(painterResource(R.drawable.ic_github), null, Modifier.size(24.dp),
+            Icon(painterResource(icon), null, Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.onSurface)
         },
         modifier = Modifier.clickable(role = Role.Button) {
             try {
-                context.startActivity(Intent(Intent.ACTION_VIEW,
-                    Uri.parse("https://github.com/" + ReleaseUpdate.REPOSITORY)))
+                context.startActivity(Intent(Intent.ACTION_VIEW, url.toUri()))
             } catch (_: ActivityNotFoundException) {
-                Toast.makeText(context, "No app can open GitHub.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "No app can open $label.", Toast.LENGTH_SHORT).show()
             }
         },
     )
@@ -294,7 +306,7 @@ private fun SettingsGroup(label: String, content: @Composable ColumnScope.() -> 
 
 internal enum class SettingsDestination(val label: String) {
     SUBSCRIPTIONS("Subscriptions"), DOWNLOADS("Downloads"),
-    BACKUP("Backup and import"), SYNC("Sync across phones"), UPDATES("About")
+    BACKUP("Backup and import"), SYNC("Sync across phones"), HARDCOVER("Hardcover"), UPDATES("About")
 }
 
 @Composable
@@ -359,6 +371,7 @@ internal fun SettingsHost(
                             store, catalogRevision, revision, folderError, chooseFolder, useAppStorage, back, embedded = split)
                         SettingsDestination.BACKUP -> BackupScreen(store, back, embedded = split, onBusyChange = { locked = it })
                         SettingsDestination.SYNC -> SyncScreen(back, embedded = split)
+                        SettingsDestination.HARDCOVER -> HardcoverScreen(store, back, embedded = split, onBusyChange = { locked = it })
                         SettingsDestination.UPDATES -> UpdateScreen(back, embedded = split)
                         null -> Scaffold(
                             topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { SettingsBackButton(back) }) }
@@ -366,7 +379,7 @@ internal fun SettingsHost(
                             SettingsScreen(store, Modifier.fillMaxSize().padding(padding),
                                 { navigate(SettingsDestination.SUBSCRIPTIONS) }, { navigate(SettingsDestination.DOWNLOADS) },
                                 { navigate(SettingsDestination.BACKUP) }, { navigate(SettingsDestination.SYNC) },
-                                { navigate(SettingsDestination.UPDATES) }, revision, onEpisodeNotifications)
+                                { navigate(SettingsDestination.HARDCOVER) }, { navigate(SettingsDestination.UPDATES) }, revision, onEpisodeNotifications)
                         }
                     }
                 }

@@ -16,6 +16,8 @@ import app.ramblepodcast.data.abs.AbsClient;
 import app.ramblepodcast.data.abs.AbsSecrets;
 import app.ramblepodcast.data.abs.AbsProgress;
 import app.ramblepodcast.data.abs.OfflineBook;
+import app.ramblepodcast.data.hardcover.HardcoverSync;
+import app.ramblepodcast.data.hardcover.HardcoverApi;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.nio.charset.StandardCharsets;
@@ -204,6 +206,7 @@ public final class Store {
         episodeDownloads.resumePendingJobs();
         rescheduleAbsDownloads();
         rescheduleAbsProgress();
+        HardcoverSync.get(app).reschedule();
     }
 
     private void loadSubscriptions() {
@@ -470,6 +473,10 @@ public final class Store {
             source.visibility = new SubscriptionVisibility(false, false);
             sources.remove(key);
             if (source.audiobook()) {
+                List<String> removed = new ArrayList<>();
+                for (Map.Entry<String, String> owner : episodeOwners.entrySet())
+                    if (key.equals(owner.getValue())) removed.add(owner.getKey());
+                HardcoverSync.get(app).forgetBooks(removed);
                 Feed old = catalogs.get(key);
                 if (old != null) {
                     SharedPreferences.Editor cleanup = preferences.edit();
@@ -950,6 +957,7 @@ public final class Store {
                 .putLong("duration:" + ep.id, dur).putBoolean("played:" + ep.id, played)
                 .putLong("abs-seen:" + ep.id, remote.optLong("lastUpdate", 0)).apply();
         if (changed) syncedRevisions.put(ep.id, ++syncedRevision);
+        if (changed && remote.length() > 0) recordHardcover(ep, pos, dur, played, !played);
         if (newlyFinished) requestFinishedDownloadCleanup();
         return changed;
     }
@@ -1498,6 +1506,7 @@ public final class Store {
         if (absChanged) ed.putLong("abs-dirty:" + id, Math.max(System.currentTimeMillis(), preferences.getLong("abs-dirty:" + id, 0) + 1));
         ed.apply();
         if (absChanged) scheduleAbsProgress(id);
+        if (audiobook && (absChanged || duration > 0)) queueHardcoverBook(id, true);
         if (completed && autoDelete()) removeDownload(id);
         else if (audiobook && completed) changed(true);
         else changed(false);
@@ -1511,6 +1520,7 @@ public final class Store {
                 .putLong("abs-dirty:" + id, Math.max(System.currentTimeMillis(),
                         preferences.getLong("abs-dirty:" + id, 0) + 1)).apply();
         scheduleAbsProgress(id);
+        queueHardcoverBook(id, false);
         changed(true);
     }
 
@@ -1519,9 +1529,46 @@ public final class Store {
         if (!yes) ed.remove("pos:" + id);
         if (isAudiobook(id)) ed.putLong("abs-dirty:" + id, Math.max(System.currentTimeMillis(), preferences.getLong("abs-dirty:" + id, 0) + 1));
         ed.apply();
-        if (isAudiobook(id)) scheduleAbsProgress(id);
+        if (isAudiobook(id)) {
+            scheduleAbsProgress(id);
+            queueHardcoverBook(id, yes);
+        }
         ListeningSync.get(app).record(this, id);
         changed(true);
+    }
+
+    /** Explicitly linkable ABS titles; podcasts never enter the Hardcover integration. */
+    public List<Feed.Episode> hardcoverBooks() {
+        List<Feed.Episode> books = new ArrayList<>();
+        for (Feed.Episode episode : byId.values()) if (isAudiobook(episode.id)) books.add(episode);
+        return books;
+    }
+
+    public int hardcoverPercentage(Feed.Episode episode) {
+        return HardcoverApi.wholePercent(position(episode.id),
+                AbsProgress.duration(duration(episode.id), episode.durationMs), listened(episode.id));
+    }
+
+    private void recordHardcover(Feed.Episode episode, long pos, long dur, boolean finished, boolean allowNew) {
+        HardcoverSync sync = HardcoverSync.get(app);
+        if (!sync.enabled()) return;
+        int percent = HardcoverApi.wholePercent(pos, dur, finished);
+        sync.record(episode.id, episode.title, episode.author, percent, allowNew);
+    }
+
+    public synchronized void queueHardcoverBook(String id, boolean allowNew) {
+        if (!isAudiobook(id) || !HardcoverSync.get(app).enabled()) return;
+        Feed.Episode episode = findAbsForSync(id);
+        if (episode != null) recordHardcover(episode, position(id),
+                AbsProgress.duration(duration(id), episode.durationMs), listened(id), allowNew);
+    }
+
+    public void queueCurrentHardcover() {
+        HardcoverSync sync = HardcoverSync.get(app);
+        if (!sync.enabled()) return;
+        for (HardcoverSync.Book book : sync.books()) queueHardcoverBook(book.id, false);
+        queueHardcoverBook(lastId(), true);
+        sync.reschedule();
     }
 
     public synchronized String subscriptionName(String key) {

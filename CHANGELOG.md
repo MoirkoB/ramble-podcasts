@@ -1,5 +1,10 @@
 # Changes
 
+## 2.1.0
+
+- Optional Hardcover sync for audiobooks. Sends whole-book progress as whole percentages, automatically matches unambiguous currently-reading books, and lets you choose or change matches manually. Uses Hardcover OAuth and retries offline updates.
+- Add the Ramble website link alongside GitHub in About.
+
 ## 2.0.10
 
 - Replace the App settings category with About, add a GitHub link and remove redundant text from Updates. Keep the existing update checks and installation flow.

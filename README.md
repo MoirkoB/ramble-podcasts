@@ -10,6 +10,7 @@ Anything you’ve already finished stays off the list.
 
 - RSS subscriptions and OPML import/export
 - Audiobookshelf integration with two-way progress sync
+- Optional audiobook progress sync to Hardcover
 - Automatic downloads and offline playback
 - Chapter navigation and adjustable playback speed
 - Library browsing and playback in Android Auto

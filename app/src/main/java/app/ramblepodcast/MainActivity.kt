@@ -258,6 +258,7 @@ class MainActivity : ComponentActivity() {
         refreshOnLaunchIfReady()
         store.refreshAudiobooks()
         store.refreshAbsProgress()
+        store.queueCurrentHardcover()
         app.ramblepodcast.ui.settings.RambleUpdater.check(this,false)
     }
 
